@@ -46,3 +46,7 @@ git push -u origin main
 Once pushed, the exact link to submit in your project Google Form is:
 👉 `https://github.com/nirav3690/Campus-Connect/blob/main/UBIQUITOUS_LANGUAGE.md`
 
+
+## SBG portal prototype
+
+The [SBG portal](./sbg-portal/README.md) includes the campus frontend, event calendar, club directory, and a local publishing workspace. See the portal README for setup and run instructions.
