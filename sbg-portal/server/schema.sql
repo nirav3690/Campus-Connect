@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
   expires INTEGER NOT NULL,
   consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
 );
@@ -206,4 +207,5 @@ CREATE INDEX IF NOT EXISTS idx_notifications_group ON notifications(group_id, pu
 CREATE INDEX IF NOT EXISTS idx_bookings_schedule ON bookings(status, date, through);
 CREATE INDEX IF NOT EXISTS idx_booking_venues_venue ON booking_venues(venue_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires);
+CREATE INDEX IF NOT EXISTS idx_auth_challenges_email ON auth_challenges(email, consumed);
 

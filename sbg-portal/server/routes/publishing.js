@@ -74,9 +74,10 @@ function saveEvent(body, account, id) {
     const requestedGroup = textField(body, 'group', 120);
     let group = requestedGroup;
     if (account.role === 'club') {
-      group = requestedGroup && account.managedGroups.includes(requestedGroup)
-        ? requestedGroup
-        : (previous?.group || account.group_id);
+      if (requestedGroup && !account.managedGroups.includes(requestedGroup)) {
+        throw new RequestError(403, 'You do not have permission to publish for this group.');
+      }
+      group = requestedGroup || previous?.group || account.group_id;
     }
     if (group && !readGroup(group)) throw new RequestError(422, 'Choose a group from the directory.');
     if (previous?.archived) throw new RequestError(409, 'Restore this archived event before editing.');

@@ -15,11 +15,31 @@ function sendJSON(res, status, payload, headers = {}) {
   res.end(JSON.stringify(payload));
 }
 
-async function readJSON(req) {
+function redirect(res, location, headers = {}) {
+  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store', ...headers });
+  res.end();
+}
+
+function encodeCsvCell(value) {
+  const cell = String(value ?? '');
+  const guarded = /^[\s]*[=+@-]|^[\t\r\n]/.test(cell) ? `'${cell}` : cell;
+  return `"${guarded.replaceAll('"', '""')}"`;
+}
+
+function sendCSV(res, filename, columns, rows) {
+  const body = [columns, ...rows].map(row => row.map(encodeCsvCell).join(',')).join('\r\n');
+  res.writeHead(200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${filename.replaceAll('"', '')}"`,
+    'Cache-Control': 'no-store'
+  });
+  res.end(body);
+}
+
+async function readJSON(req, limit = 16384) {
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new RequestError(415, 'Send JSON to this endpoint.');
   }
-  const limit = 16384;
   if (Number(req.headers['content-length']) > limit) throw new RequestError(413, 'This request is too large.');
   const chunks = [];
   let size = 0;
@@ -71,7 +91,7 @@ function dayField(value) {
 
 function resolveOrigin(req) {
   if (config.publicOrigin) return config.publicOrigin;
-  const proto = req.headers['x-forwarded-proto']?.split(',')[0].trim() === 'https' ? 'https' : 'http';
+  const proto = config.trustProxy && req.headers['x-forwarded-proto']?.split(',')[0].trim() === 'https' ? 'https' : 'http';
   return `${proto}://${req.headers.host}`;
 }
 
@@ -104,6 +124,8 @@ async function serveStaticFile(req, res, pathname) {
 module.exports = {
   RequestError,
   sendJSON,
+  redirect,
+  sendCSV,
   readJSON,
   textField,
   linkField,
