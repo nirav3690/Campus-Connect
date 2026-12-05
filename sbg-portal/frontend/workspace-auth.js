@@ -55,6 +55,7 @@ function renderUniversitySignInCard(session) {
       ${memberNames.length ? `<p>Active member of: ${esc(memberNames.join(", "))}</p>` : ""}
       <div class="campus-actions">
         ${action("Open workspace", "#/workspace", true)}
+        ${action("Campus notices", "#/notifications")}
         ${canManage ? action("Shared rosters", "#/members") : ""}
         ${canManage ? action("Publishing", "#/publishing") : ""}
         <button type="button" class="campus-button" id="universitySignOutBtn">Sign out</button>
@@ -234,13 +235,16 @@ function renderLiveWorkspace(session) {
     const groupId = session.group || session.managedGroups?.[0];
     const groupName = groups.find(g => g.id === groupId)?.name || groupId || "All campus groups";
     const tools = [
+      ["Campus notices", "Read campus-wide and members-only notices.", "notifications"],
+      ["Master schedule", "Check approved venue bookings across campus.", "schedule"],
       ["Shared rosters", "Add, edit, import CSV, mark resigned, and export club members.", "members"],
       ["Live publishing", "Submit events, review requests, and update group profiles.", "publishing"],
+      ["Book a venue", "Request campus spaces with conflict and capacity checks.", "booking"],
+      ["Event reports", "Submit post-event documentation and track reporting.", "reports"],
       ["Public events", "View the live published campus programme.", "events"]
     ];
     campusPage(admin ? "Admin workspace" : "Club workspace", "SBG portal · live", admin ? `Signed in as ${session.email || session.id} (Platform Administrator).` : `Organiser tools for ${groupName} (${session.email || session.id}).`, `
-      <div class="campus-grid">${tools.map(([label, desc, routeName]) => `<article class="campus-card"><h3>${label}</h3><p>${desc}</p>${action(`Open ${label.toLowerCase()}`, `#/${routeName}`)}</article>`).join("")}</div>
-      <p class="campus-note">Venue booking and post-event report storage are currently preview-only; open Club or Admin preview on the login page to try those forms with sample browser data.</p>`,
+      <div class="campus-grid">${tools.map(([label, desc, routeName]) => `<article class="campus-card"><h3>${label}</h3><p>${desc}</p>${action(`Open ${label.toLowerCase()}`, `#/${routeName}`)}</article>`).join("")}</div>`,
       action("Switch account / preview", "#/login") + `<button class="campus-button" type="button" id="liveWorkspaceSignOut">Sign out</button>`);
   }
   document.getElementById("liveWorkspaceSignOut")?.addEventListener("click", async () => {

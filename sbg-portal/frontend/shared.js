@@ -89,7 +89,7 @@ async function loadShared(key, detail) {
 function sharedDashboard({ me, admin }) {
   const links = [["Campus notices", "notifications"], ["Members only", "notifications/members"],
     ["Master schedule", "schedule"], ["Bookable venues", "venues?view=shared"]];
-  if (me.role !== "student") links.push(["Publish events and profiles", "publishing"], ["Book a venue", "booking"],
+  if (me.role !== "student") links.push(["Shared rosters", "members"], ["Publish events and profiles", "publishing"], ["Book a venue", "booking"],
     admin ? ["Booking requests", "admin/requests"] : ["My bookings", "my-bookings"],
     ["Event reports", "reports"], ["Event records", "archives"]);
   if (admin) links.push(["Manage venues", "admin/venues"], ["Portal settings", "admin/settings"]);
@@ -99,6 +99,7 @@ function sharedDashboard({ me, admin }) {
   document.getElementById("sharedSignOut").onclick = async () => {
     try {
       await publicationRequest("/api/auth/sign-out", "POST", {});
+      if (typeof authSessionCache !== "undefined") authSessionCache = null;
       location.hash = "#/login";
     } catch (error) { alert(error.message); }
   };

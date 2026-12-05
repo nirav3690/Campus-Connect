@@ -47,6 +47,7 @@ function notificationPage(data, detail, params) {
       if (ticket !== sequence || !rows.isConnected) return;
       if (me.id !== data.me.id || me.role !== data.me.role ||
           JSON.stringify(me.managedGroups) !== JSON.stringify(data.me.managedGroups)) return route();
+      data.me = me;
       output.textContent = `${notifications.length} notices`;
       let delay = 60000;
       rows.innerHTML = notifications.map(n => {

@@ -9,7 +9,7 @@ describe('Frontend Modules & Standalone Preview Compatibility', () => {
     const portalDir = path.resolve(__dirname, '..');
     const html = fs.readFileSync(path.join(portalDir, 'index.html'), 'utf8');
     const srcs = [...html.matchAll(/src="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(srcs.length, 13);
+    assert.equal(srcs.length, 15);
 
     const fakeNode = () => ({
       innerHTML: '',
