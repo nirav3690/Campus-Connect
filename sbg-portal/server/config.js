@@ -1,0 +1,71 @@
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const port = Number(process.env.PORT || process.env.SBG_PORT || 8137);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+  throw new Error('PORT / SBG_PORT must be an integer between 1024 and 65535.');
+}
+
+const host = process.env.HOST || '127.0.0.1';
+const dataDir = path.resolve(process.env.DATA_DIR || process.env.SBG_DATA_DIR || path.join(root, '.sbg-local'));
+const publicOrigin = process.env.PUBLIC_ORIGIN ? process.env.PUBLIC_ORIGIN.replace(/\/$/, '') : '';
+const allowedHosts = new Set(
+  process.env.ALLOWED_HOSTS
+    ? process.env.ALLOWED_HOSTS.split(',').map(item => item.trim()).filter(Boolean)
+    : [`127.0.0.1:${port}`, `localhost:${port}`]
+);
+if (publicOrigin && !process.env.ALLOWED_HOSTS) {
+  allowedHosts.add(new URL(publicOrigin).host);
+}
+
+module.exports = {
+  root,
+  assetsRoot: path.join(root, 'assets'),
+  port,
+  host,
+  dataDir,
+  dbPath: path.join(dataDir, 'publishing.sqlite'),
+  publicOrigin,
+  allowedHosts,
+  institutionName: process.env.INSTITUTION_NAME || 'Dhirubhai Ambani University',
+  emailDomain: (process.env.INSTITUTION_EMAIL_DOMAIN || 'dau.ac.in').toLowerCase(),
+  sessionSeconds: 8 * 60 * 60,
+  sessionCookie: 'sbg_publishing',
+  legacySessionCookie: 'cc_session',
+  audiences: ['Open for all', 'Co-curricular', 'Club only'],
+  categories: ['Arts', 'Community', 'Conference', 'Culture', 'Professional', 'Sports', 'Technology', 'Workshop', 'Other'],
+  notificationScopes: ['PUBLIC', 'MEMBERS_ONLY'],
+  notificationTags: ['Recruitment', 'Workshop', 'Meeting', 'Competition', 'General Update'],
+  bookingWindows: { 'Closed club': 1, 'Co-curricular': 14, 'Open for all': 20 },
+  reportLevels: ['Institute', 'Inter-college', 'Regional', 'National', 'International'],
+  staticFiles: new Set([
+    'index.html',
+    'styles.css',
+    'campus.css',
+    'data/directory.js',
+    'data/content.js',
+    'frontend/core.js',
+    'frontend/workspace-state.js',
+    'frontend/publication.js',
+    'frontend/public-directory.js',
+    'frontend/public-events.js',
+    'frontend/workspace-auth.js',
+    'frontend/workspace-bookings.js',
+    'frontend/workspace-reports.js',
+    'frontend/workspace-members.js',
+    'frontend/workspace-admin.js',
+    'frontend/router.js'
+  ]),
+  mimeTypes: {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.png': 'image/png',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml'
+  }
+};

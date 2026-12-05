@@ -80,4 +80,6 @@ const campusSpaces = [
 // Each record takes src, alt, and optional credit, source and position fields.
 const campusPhotos = {};
 
-if (typeof module !== "undefined" && module.exports) module.exports = { publishedEvents, festivalFeatures, studentFestivalLinks };
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { publishedEvents, festivalFeatures, studentFestivalLinks, campusSpaces };
+}

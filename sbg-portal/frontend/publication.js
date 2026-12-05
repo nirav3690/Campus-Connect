@@ -4,7 +4,9 @@ let publicationRefreshQueued = false;
 
 async function publicationRequest(path, method = "GET", data) {
   const response = await fetch(path, {
-    method, cache: "no-store", credentials: "same-origin",
+    method,
+    cache: "no-store",
+    credentials: "same-origin",
     ...(data !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {})
   });
   const type = response.headers.get("content-type") || "";
@@ -173,7 +175,7 @@ function bindPublishingSignOut() {
 }
 
 function publishingGroupName(workspace, id) {
-  return workspace.groups.find(group => group.id === id)?.name || "Dhirubhai Ambani University";
+  return workspace.groups.find(group => group.id === id)?.name || institutionName;
 }
 
 function renderPublishingEvents(workspace, notice) {
@@ -189,19 +191,22 @@ function renderPublishingEvents(workspace, notice) {
   const refresh = bindFilters("publisherFilters", "publishedRecords", fields => {
     const query = fields.get("query").trim().toLowerCase();
     const matches = events.filter(event => (!fields.get("status") || fields.get("status") === event.status) && `${event.name} ${publishingGroupName(workspace, event.group)}`.toLowerCase().includes(query));
-    return { results: matches.length, markup: matches.map(event => {
-      const shared = event.status === "Published" && event.audience !== "Club only";
-      const edit = admin || event.status !== "Published";
-      return `<article class="campus-record"><div><p class="campus-meta">${esc(publishingGroupName(workspace, event.group))} · ${esc(dateSpan(event))}</p><h2>${esc(event.name)}</h2>
-        <p>${esc(event.category)} · ${esc(event.audience || "Open for all")} · ${esc(event.venue)}</p><p class="campus-lines">${esc(event.description)}</p>${event.note ? `<p>Review note: ${esc(event.note)}</p>` : ""}</div>
-        <div class="campus-record-actions">${badge(event.status)}${event.featured ? badge("Featured") : ""}
-        ${edit ? action("Edit", `#/publishing/edit?id=${encodeURIComponent(event.id)}`) : ""}
-        ${shared ? action("View event", `#/events/${encodeURIComponent(event.id)}`) : ""}
-        ${admin && event.status !== "Published" ? button(event, "Publish", "publish", true) : ""}
-        ${admin && event.status === "Pending" ? button(event, "Reject", "reject") : ""}
-        ${admin && event.status === "Published" ? button(event, "Unpublish", "unpublish") : ""}
-        ${admin && shared ? button(event, event.featured ? "Remove feature" : "Feature event", event.featured ? "unfeature" : "feature") : ""}</div></article>`;
-    }).join("") || emptyState("No events match these filters.") };
+    return {
+      results: matches.length,
+      markup: matches.map(event => {
+        const shared = event.status === "Published" && event.audience !== "Club only";
+        const edit = admin || event.status !== "Published";
+        return `<article class="campus-record"><div><p class="campus-meta">${esc(publishingGroupName(workspace, event.group))} · ${esc(dateSpan(event))}</p><h2>${esc(event.name)}</h2>
+          <p>${esc(event.category)} · ${esc(event.audience || "Open for all")} · ${esc(event.venue)}</p><p class="campus-lines">${esc(event.description)}</p>${event.note ? `<p>Review note: ${esc(event.note)}</p>` : ""}</div>
+          <div class="campus-record-actions">${badge(event.status)}${event.featured ? badge("Featured") : ""}
+          ${edit ? action("Edit", `#/publishing/edit?id=${encodeURIComponent(event.id)}`) : ""}
+          ${shared ? action("View event", `#/events/${encodeURIComponent(event.id)}`) : ""}
+          ${admin && event.status !== "Published" ? button(event, "Publish", "publish", true) : ""}
+          ${admin && event.status === "Pending" ? button(event, "Reject", "reject") : ""}
+          ${admin && event.status === "Published" ? button(event, "Unpublish", "unpublish") : ""}
+          ${admin && shared ? button(event, event.featured ? "Remove feature" : "Feature event", event.featured ? "unfeature" : "feature") : ""}</div></article>`;
+      }).join("") || emptyState("No events match these filters.")
+    };
   });
   bindPublishingSignOut();
   const records = document.getElementById("publishedRecords");
@@ -235,8 +240,12 @@ function renderPublishingEvents(workspace, notice) {
       events[index] = await publicationRequest(`/api/publishing/events/${event.id}/review`, "POST", { action: operation, note, version: event.version });
       events.sort((a, b) => states.indexOf(a.status) - states.indexOf(b.status) || b.date.localeCompare(a.date));
       if (records.isConnected) { refresh(); focusFeedback(message, `${event.name} was ${feedbackByAction[operation]}.`); }
-    } catch (error) { if (records.isConnected) focusFeedback(message, error.message); }
-    finally { control.disabled = false; reviewing = false; }
+    } catch (error) {
+      if (records.isConnected) focusFeedback(message, error.message);
+    } finally {
+      control.disabled = false;
+      reviewing = false;
+    }
   });
 }
 
@@ -248,7 +257,7 @@ function publishingEventForm(workspace, id) {
   campusPage(event ? "Edit event" : "Register an event", "SBG publishing", admin ? "Saved drafts can be published from the Events workspace." : "Open events need 20 days’ notice and co-curricular events need 14. Shorter notice submissions go to an administrator.", `
     <form class="campus-card campus-form" id="publishingEventForm">
       <label class="wide">Event name<input name="name" maxlength="120" value="${esc(event?.name)}" required></label>
-      ${admin ? `<label class="wide">Organising group<select name="group"><option value="">Dhirubhai Ambani University</option>${selectOptions(workspace.groups.map(group => [group.id, group.name]), event?.group)}</select></label>` : ""}
+      ${admin ? `<label class="wide">Organising group<select name="group"><option value="">${esc(institutionName)}</option>${selectOptions(workspace.groups.map(group => [group.id, group.name]), event?.group)}</select></label>` : ""}
       <label>Category<select name="category">${selectOptions(categories, event?.category)}</select></label>
       <label>Audience<select name="audience">${selectOptions(workspace.audiences, event?.audience)}</select></label>
       <label>Start date<input name="date" type="date" min="${admin ? "2000-01-01" : campusToday()}" max="2099-12-31" value="${esc(event?.date)}" required></label>
@@ -304,3 +313,4 @@ function publishingProfile(workspace, id) {
     if (form.isConnected) returnToPublishing(`${saved.name} · Profile published`);
   });
 }
+
