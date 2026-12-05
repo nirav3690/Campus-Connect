@@ -73,21 +73,22 @@ function bookingAvailability(item, data) {
   return conflict ? `That time overlaps the approved booking “${conflict.name}”. Choose a different time or venue.` : "";
 }
 
-function bookingFormPage(params) {
-  if (!requirePreview()) return;
-  const data = demoState();
+function bookingFormPage(params, shared) {
+  if (!shared && !requirePreview()) return;
+  const data = shared || demoState();
   const id = params.get("edit");
-  const admin = demoRole() === "admin";
-  const allowed = item => admin || item.group === defaultDemoGroup;
+  const admin = shared ? shared.admin : demoRole() === "admin";
+  const allowed = item => shared || admin || item.group === defaultDemoGroup;
   const booking = data.bookings.find(item => item.id === id && allowed(item) && (item.status === "Pending" || admin));
   const listHref = admin ? "#/admin/requests" : "#/my-bookings";
-  if (id && !booking) return campusPage("Booking unavailable", "Workspace · preview", "This booking is unavailable for editing.", action("Back to bookings", listHref));
+  if (id && !booking) return campusPage("Booking unavailable", workspaceLabel(shared), "This booking is unavailable for editing.", action("Back to bookings", listHref));
   const selected = booking?.venues ?? (params.has("venue") ? [params.get("venue")] : []);
-  const groupId = booking?.group ?? defaultDemoGroup;
-  const options = data.events.filter(event => (admin || event.group === groupId) && (event.id === booking?.eventId || (event.through >= campusToday() && !["Cancelled", "Rejected"].includes(event.status))));
-  campusPage(booking ? "Edit booking" : "Book a venue", "Workspace · preview", "Request one or more campus venues and check the schedule for conflicts.", `
+  const groupId = booking?.group ?? shared?.managed[0]?.id ?? defaultDemoGroup;
+  const eventOptions = group => data.events.filter(event => ((!shared && admin) || event.group === group) && (event.id === booking?.eventId || (event.through >= campusToday() && !["Cancelled", "Rejected"].includes(event.status))));
+  campusPage(booking ? "Edit booking" : "Book a venue", workspaceLabel(shared), "Request one or more campus venues and check the schedule for conflicts.", `
     <div class="campus-split"><form class="campus-card campus-form" id="workspaceBooking"><label class="wide">Booking name<input name="name" maxlength="120" value="${esc(booking?.name)}" required></label>
-    <label>Linked event <small>Optional</small><select name="eventId"><option value="">No linked event</option>${selectOptions(options.map(event => [event.id, event.name]), booking?.eventId)}</select></label>
+    ${shared ? `<label>Organising group<select name="groupId"${booking ? " disabled" : ""} required>${selectOptions(data.managed.map(g => [g.id, g.name]), groupId)}</select></label>` : ""}
+    <label>Linked event <small>Optional</small><select name="eventId"><option value="">No linked event</option>${selectOptions(eventOptions(groupId).map(event => [event.id, event.name]), booking?.eventId)}</select></label>
     <label>Expected attendees<input name="attendees" type="number" min="1" max="100000" value="${esc(booking?.attendees)}" required></label>
     <label>Audience<select name="audience">${selectOptions(Object.keys(bookingWindows), booking?.audience)}</select></label>
     <label>Multi-day booking<select name="mode">${selectOptions([["daily", "Repeat the same hours daily"], ["continuous", "Continuous from start to end"]], booking?.mode)}</select></label>
@@ -97,8 +98,21 @@ function bookingFormPage(params) {
     <div class="wide">${feedback()}${submitButton(booking ? "Save booking" : "Submit request")}</div></form>
     <aside class="campus-card"><h2>Planning your booking</h2><p>Select multiple venues if the event uses more than one space. A linked event and its venue request are reviewed separately.</p>${action("Booking policy", "#/policy")}</aside></div>`, action("Back to bookings", listHref));
   const form = document.getElementById("workspaceBooking");
+  if (shared) form.elements.groupId.onchange = () => {
+    form.elements.eventId.innerHTML = '<option value="">No linked event</option>' +
+      selectOptions(eventOptions(form.elements.groupId.value).map(e => [e.id, e.name]));
+  };
   form.addEventListener("submit", event => {
     event.preventDefault();
+    if (shared) {
+      const fields = new FormData(form);
+      const { start, end, ...schedule } = scheduledFields(fields);
+      return saveSharedForm(form, "bookings", booking, {
+        ...schedule, startTime: start, endTime: end, groupId: form.elements.groupId.value,
+        mode: fields.get("mode"), eventId: fields.get("eventId"), attendees: Number(fields.get("attendees")),
+        permissionUrl: fields.get("permission"), description: fields.get("description")
+      }, listHref);
+    }
     const latest = demoState();
     const existing = latest.bookings.find(item => item.id === id && allowed(item));
     if (id && (!existing || (!admin && existing.status !== "Pending"))) return formError(form, "This booking changed. Reopen it from the booking list.");
@@ -164,46 +178,62 @@ function eventFormPage(params, admin = false) {
   });
 }
 
-function requestListPage(kind, admin = false) {
-  if (!requirePreview(admin)) return;
+function requestListPage(kind, admin = false, shared) {
+  if (!shared && !requirePreview(admin)) return;
   const booking = kind === "bookings";
   const title = booking ? (admin ? "Booking requests" : "My bookings") : (admin ? "Event registrations" : "Manage events");
   const editBase = booking ? "#/booking" : admin ? "#/admin/event-edit" : "#/event-registration";
-  const managesRecord = item => admin || item.group === defaultDemoGroup;
-  const data = demoState();
-  campusPage(title, "Workspace · preview", admin ? "Review requests and record an approval or rejection." : "Track your submissions and update pending requests.", `
+  const managesRecord = item => shared || admin || item.group === defaultDemoGroup;
+  const data = shared || demoState();
+  campusPage(title, workspaceLabel(shared), admin ? "Review requests and record an approval or rejection." : "Track your submissions and update pending requests.", `
     <form class="campus-filters" id="requestFilters"><label>Search <input name="query" type="search" placeholder="Request or group"></label>
     <label>Status<select name="status"><option value="">All statuses</option>${selectOptions(statusOptions)}</select></label>
-    ${admin ? `<label>Venue<select name="venue"><option value="">All venues</option>${selectOptions(data.venues.map(venue => [venue.id, venue.name]))}</select></label>` : ""}
+    ${shared ? '<label>Month<input type="month" name="month"></label>' : ""}
+    ${admin || shared ? `<label>Venue<select name="venue"><option value="">All venues</option>${selectOptions(data.venues.map(venue => [venue.id, venue.name]))}</select></label>` : ""}
     <output aria-live="polite"></output></form><p id="requestMessage" class="campus-feedback" role="status" tabindex="-1" hidden></p><div class="campus-list" id="requestRows"></div>`,
     action("Workspace", "#/workspace") + action(booking ? "New booking" : "Register an event", editBase, true));
   const refresh = bindFilters("requestFilters", "requestRows", filters => {
-    const latest = demoState();
+    const latest = shared || demoState();
     const query = filters.get("query").trim().toLowerCase();
     const status = filters.get("status");
     const venue = filters.get("venue");
+    const month = filters.get("month");
     const records = latest[kind].filter(item => managesRecord(item) && (!status || item.status === status) &&
+      (!month || (item.date.slice(0,7) <= month && item.through.slice(0,7) >= month)) &&
       (!venue || item.venues.includes(venue)) && `${item.name} ${groupNames(item.group, latest)}`.toLowerCase().includes(query))
       .sort((a, b) => b.date.localeCompare(a.date));
     return {
       results: records.length,
       markup: records.map(item => `<article class="campus-record"><div><p class="campus-meta">${esc(groupNames(item.group, latest))} · ${esc(dateSpan(item))}</p>
-      <h2>${esc(item.name)}</h2><p>${esc(timeSpan(item))} · ${esc(venueNames(item.venues, latest))}</p>
+      <h2>${esc(item.name)}</h2>${shared ? `<p>${esc(item.description)} · ${item.attendees} attendees · ${esc(item.audience)} · ${esc(item.mode)}</p>` : ""}<p>${esc(timeSpan(item))} · ${esc(venueNames(item.venues, latest))}</p>
       ${item.requestedVenues ? `<p>Originally requested ${esc(venueNames(item.requestedVenues, latest))}</p>` : ""}
       ${item.permission ? `<p><a href="${esc(item.permission)}">Permission document</a></p>` : ""}${item.reviewNote ? `<p class="campus-lines">${esc(item.reviewNote)}</p>` : ""}</div><div class="campus-record-actions">${badge(item.status)}
       ${(item.status === "Pending" || (admin && item.status === "Approved")) ? action("Edit", `${editBase}?edit=${encodeURIComponent(item.id)}`) : ""}
       ${booking && admin && item.status === "Pending" && item.venues.length > 1 ? `<fieldset class="campus-review-venues"><legend>Venues to approve</legend>${item.venues.map(venue => `<label><input type="checkbox" data-review-venue value="${esc(venue)}" checked>${esc(venueNames([venue], latest))}</label>`).join("")}</fieldset>` : ""}
       ${admin && item.status === "Pending" ? `<button class="campus-button primary" data-record="${esc(item.id)}" data-decision="Approved">Approve</button><button class="campus-button" data-record="${esc(item.id)}" data-decision="Rejected">Reject</button>` : ""}
-      ${(item.status === "Pending" || (admin && item.status === "Approved")) ? `<button class="campus-button" data-record="${esc(item.id)}" data-decision="Cancelled">Cancel ${booking ? "booking" : "event"}</button>` : ""}</div></article>`).join("") || emptyState("No requests match your filters.")
+      ${(item.status === "Pending" || ((admin || shared) && item.status === "Approved")) ? `<button class="campus-button" data-record="${esc(item.id)}" data-decision="Cancelled">Cancel ${booking ? "booking" : "event"}</button>` : ""}</div></article>`).join("") || emptyState("No requests match your filters.")
     };
   });
   const message = document.getElementById("requestMessage");
   document.getElementById("requestRows").addEventListener("click", event => {
     const button = event.target.closest("[data-decision]");
     if (!button) return;
-    const latest = demoState();
+    const latest = shared || demoState();
     const item = latest[kind].find(record => record.id === button.dataset.record && managesRecord(record));
     const decision = button.dataset.decision;
+    if (shared) {
+      const review = {action: decision, version: item.version};
+      if (decision === "Approved") {
+        const choices = [...button.closest(".campus-record").querySelectorAll("[data-review-venue]")];
+        if (choices.length) review.approvedVenues = choices.filter(c => c.checked).map(c => c.value);
+      }
+      if (decision === "Rejected") {
+        review.note = prompt("Reason for rejection (optional)");
+        if (review.note === null) return;
+      }
+      if (decision === "Cancelled" && !confirm("Cancel this booking?")) return;
+      return sharedDecision(button, "bookings/" + item.id + "/review", "POST", review, message);
+    }
     const allowed = item && (item.status === "Pending" || (admin && item.status === "Approved" && decision === "Cancelled")) && (admin || decision === "Cancelled");
     if (!allowed) return focusFeedback(message, "That request is no longer available for this action.");
     if (booking && decision === "Approved") {
@@ -230,4 +260,3 @@ function requestListPage(kind, admin = false) {
     focusFeedback(message, `${item.name} · ${decision}`);
   });
 }
-

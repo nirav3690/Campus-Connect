@@ -54,6 +54,8 @@ module.exports = {
     'frontend/workspace-reports.js',
     'frontend/workspace-members.js',
     'frontend/workspace-admin.js',
+    'frontend/shared.js',
+    'frontend/notifications.js',
     'frontend/router.js'
   ]),
   mimeTypes: {

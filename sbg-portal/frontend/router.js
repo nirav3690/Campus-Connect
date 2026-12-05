@@ -114,6 +114,9 @@ function route() {
   const path = split === -1 ? hash : hash.slice(0, split);
   const params = new URLSearchParams(split === -1 ? "" : hash.slice(split + 1));
   const [page, detail] = path.split("/").filter(Boolean);
+  refreshNotices = undefined;
+  if (page === "publishing" || page === "shared" || page === "notifications") setDemoRole("");
+  if (routeShared(page, detail, params)) return;
   const render = routes.get(page);
   if (render) render(detail, params);
   else if (!page) { document.title = "SBG — DAU"; home(); }
@@ -168,4 +171,3 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("scroll", () => header.classList.toggle("scrolled", scrollY > 35));
 document.addEventListener("DOMContentLoaded", () => { route(); void connectPublication(); }, { once: true });
-

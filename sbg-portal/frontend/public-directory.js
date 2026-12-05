@@ -41,14 +41,14 @@ function groupPage(type, id) {
     <p class="campus-document-links">${groupLinks.map(([key, label]) => safeWebUrl(links[key]) ? `<a href="${esc(safeWebUrl(links[key]))}">${label}</a>` : "").join("")}</p></aside></div>`, back);
 }
 
-function aboutCampusPage() {
+function aboutCampusPage(shared) {
   const leads = [
     ["Convenor", "Yash Judal", "convener_student_government"],
     ["Deputy Convenor", "Dev Sanghani", "dy_convener_student_government"],
     ["Treasurer", "Madhav Bhatt", "treasurer_student_government"],
     ["Secretary", "Siddh Shah", "secretary_student_government"]
   ];
-  const { settings } = demoState();
+  const { settings } = shared || demoState();
   campusPage("About SBG", "Student Body Government", "The elected student government represents students, supports campus groups and coordinates student activities at DAU.", `
     ${campusPhoto("sbg-core-team")}
     <h2 class="campus-heading">Core team</h2><div class="campus-grid campus-team">${leads.map(([role, name, email]) => `<article class="campus-card">
@@ -63,4 +63,3 @@ function aboutCampusPage() {
     <article class="campus-card"><h2>Contact SBG</h2><p><a href="mailto:sbg@dau.ac.in">sbg@dau.ac.in</a></p>
       <p><a href="${esc(settings.linkedin || sbgLinkedIn)}">SBG on LinkedIn</a></p><p><a href="${esc(universityDirectory)}">Dean (Students) directory</a></p></article></section>`, action("Explore the directory", "#/clubs-committees", true));
 }
-

@@ -33,6 +33,7 @@ function refreshPublication() {
         const firstSync = !publicationSnapshot;
         publicationSnapshot = snapshot;
         refreshPublicView(firstSync);
+        refreshNotices?.();
       }
     } while (publicationRefreshQueued);
   })().finally(() => { publicationLoading = undefined; });
@@ -51,14 +52,14 @@ async function connectPublication() {
     refreshPublication().catch(() => { retry = setTimeout(sync, 1500); });
   });
   // Recover a missed refresh when a browser tab returns to the foreground.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { sync(); refreshNotices?.(); } });
 }
 
 function refreshPublicView(firstSync) {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, detail] = path.split("/");
   const params = new URLSearchParams(query);
-  if (!["events", "calendar", "archive", "clubs", "committees", "clubs-committees", "login"].includes(page) || params.get("view") === "preview") return;
+  if (!["about", "about-sbg", "events", "calendar", "archive", "clubs", "committees", "clubs-committees", "login"].includes(page) || params.get("view") === "preview") return;
   if (page === "login" && document.getElementById("publishingEntry")) return;
   if (page === "events" && detail && !publicationSnapshot.events.some(event => event.id === detail) && app.querySelector(".campus-hero .section-kicker")?.textContent.includes("preview")) return;
   const filters = app.querySelector(".campus-filters");
@@ -100,7 +101,7 @@ function featuredProgramme(schedule, today) {
 
 function publicationEntry() {
   if (!publicationSnapshot) return "";
-  return `<article class="campus-card" id="publishingEntry"><h2>Publish campus updates</h2><p>Sign in as an organiser or SBG administrator to update the public programme and group directory.</p>${action("Open publishing workspace", "#/publishing", true)}</article>`;
+  return `<article class="campus-card"><h2>Campus Connect</h2><p>Read campus and members-only notices or open the shared schedule and organiser tools.</p>${action("Campus notices", "#/notifications", true)} ${action("Shared workspace", "#/shared")}</article><article class="campus-card" id="publishingEntry"><h2>Publish campus updates</h2><p>Sign in as an organiser or SBG administrator to update the public programme and group directory.</p>${action("Open publishing workspace", "#/publishing", true)}</article>`;
 }
 
 async function publishingPage(view, params, notice = "") {
@@ -153,7 +154,7 @@ function bindPublishingForm(form, save) {
 
 function publishingNavigation(workspace) {
   const profiles = workspace.account.role === "admin" ? "#/publishing/groups" : `#/publishing/profile?id=${encodeURIComponent(workspace.account.group)}`;
-  return action("Events workspace", "#/publishing") + action("Group profiles", profiles) + action("Public events", "#/events") +
+  return action("Shared workspace", "#/shared") + action("Events workspace", "#/publishing") + action("Group profiles", profiles) + action("Public events", "#/events") +
     `<button class="campus-button" id="publishingSignOut" type="button">Sign out</button>`;
 }
 
@@ -194,11 +195,11 @@ function renderPublishingEvents(workspace, notice) {
     return {
       results: matches.length,
       markup: matches.map(event => {
-        const shared = event.status === "Published" && event.audience !== "Club only";
+        const shared = !event.archived && event.status === "Published" && event.audience !== "Club only";
         const edit = admin || event.status !== "Published";
         return `<article class="campus-record"><div><p class="campus-meta">${esc(publishingGroupName(workspace, event.group))} · ${esc(dateSpan(event))}</p><h2>${esc(event.name)}</h2>
           <p>${esc(event.category)} · ${esc(event.audience || "Open for all")} · ${esc(event.venue)}</p><p class="campus-lines">${esc(event.description)}</p>${event.note ? `<p>Review note: ${esc(event.note)}</p>` : ""}</div>
-          <div class="campus-record-actions">${badge(event.status)}${event.featured ? badge("Featured") : ""}
+          <div class="campus-record-actions">${badge(event.archived ? "Archived" : event.status)}${event.featured ? badge("Featured") : ""}
           ${edit ? action("Edit", `#/publishing/edit?id=${encodeURIComponent(event.id)}`) : ""}
           ${shared ? action("View event", `#/events/${encodeURIComponent(event.id)}`) : ""}
           ${admin && event.status !== "Published" ? button(event, "Publish", "publish", true) : ""}
@@ -313,4 +314,3 @@ function publishingProfile(workspace, id) {
     if (form.isConnected) returnToPublishing(`${saved.name} · Profile published`);
   });
 }
-

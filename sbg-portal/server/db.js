@@ -31,7 +31,29 @@ function transaction(operation) {
   }
 }
 
+// The original publishing service predates the shared schema. CREATE TABLE IF
+// NOT EXISTS leaves those tables untouched. Upgrade them before serving requests.
 transaction(() => {
+  const has = (table, column) => db.prepare('PRAGMA table_info(' + table + ')').all().some(c => c.name === column);
+  if (!has('groups', 'is_active')) {
+    db.exec("ALTER TABLE groups ADD is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)); ALTER TABLE groups ADD updated_at TEXT NOT NULL DEFAULT ''");
+  }
+  if (!has('events', 'archived')) {
+    db.exec(`ALTER TABLE events ADD archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1));
+      ALTER TABLE events ADD created_at TEXT NOT NULL DEFAULT '';
+      ALTER TABLE events ADD updated_at TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!has('sessions', 'user_email')) {
+    db.exec(`ALTER TABLE sessions RENAME TO old_sessions;
+      CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY, account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+        user_email TEXT REFERENCES users(email) ON DELETE CASCADE, expires INTEGER NOT NULL,
+        CHECK(account_id IS NOT NULL OR user_email IS NOT NULL)
+      );
+      INSERT INTO sessions(token_hash, account_id, expires) SELECT token_hash, account_id, expires FROM old_sessions;
+      DROP TABLE old_sessions;
+      CREATE INDEX idx_sessions_expires ON sessions(expires)`);
+  }
   if (!db.prepare('SELECT revision FROM publication WHERE id = 1').get()) {
     const insertGroup = db.prepare('INSERT INTO groups (id, content) VALUES (?, ?)');
     for (const group of campusGroups) {
@@ -74,7 +96,7 @@ const groupRecord = ({ content, is_active, version }) => ({
   isActive: Boolean(is_active),
   version
 });
-const isPublicEvent = event => event.status === 'Published' && event.audience !== 'Club only';
+const isPublicEvent = event => !event.archived && event.status === 'Published' && event.audience !== 'Club only';
 
 module.exports = {
   db,
@@ -87,4 +109,3 @@ module.exports = {
   groupRecord,
   isPublicEvent
 };
-
