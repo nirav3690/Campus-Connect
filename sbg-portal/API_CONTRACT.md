@@ -24,7 +24,10 @@ sbg-portal/
 │   ├── workspace-bookings.js   # Venue booking policy, conflict checks, forms & request queue
 │   ├── workspace-reports.js    # Post-event reports & CSV export
 │   ├── workspace-members.js    # Member roster UI
-│   └── workspace-admin.js      # Clubs/Venues admin, event archives & portal settings
+│   ├── workspace-admin.js      # Clubs/Venues admin, event archives & portal settings
+│   ├── shared.js               # Live shared workspace loader, dashboard & form helpers
+│   └── notifications.js        # Live public & members-only notification feed UI
+├── tests/                      # Node.js automated test suite (node --test tests/*.test.js)
 ├── server.cjs                  # CLI entrypoint + HTTP dispatcher
 └── server/
     ├── config.js               # Env config (PORT, HOST, DATA_DIR, INSTITUTION_EMAIL_DOMAIN, ALLOWED_HOSTS)
@@ -33,6 +36,7 @@ sbg-portal/
     ├── http.js                 # RequestError, JSON body/response helpers, validators, static files
     ├── auth.js                 # Session cookies, role guards, access-code sign-in
     ├── sse.js                  # EventSource live-update stream (/api/publication/updates)
+    ├── workflows.js            # Shared validation, optimistic locking & SQLite CRUD helpers
     └── routes/
         ├── public.js           # [Live] Health, public programme snapshot, SSE stream
         ├── publishing.js       # [Live] Publishing workspace CRUD & event review
@@ -82,24 +86,45 @@ Errors return `{ "error": "Human-readable message" }` with standard HTTP status 
 | `GET` | `/api/publication` | Public | `200 { revision, events[], groups[] }` (excludes `archived=1` and `Club only` events) |
 | `GET` | `/api/publication/updates` | Public | `text/event-stream` emitting `revision` numbers on mutation |
 
-### B. Institutional Auth & Session (`server/routes/auth.js` — Nirav)
+### B. Institutional Auth, SSO & Roles (`server/routes/auth.js` — Nirav — Live)
 | Method | Endpoint | Auth | Request / Response |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/auth/me` | Session | **[Live]** `200 { id, email, displayName, role, group, managedGroups[], memberGroups[], authType }` |
-| `POST` | `/api/auth/sign-out` | Session | **[Live]** `200 { ok: true }` (clears session cookie) |
-| `POST` | `/api/auth/otp/request` | Public | `{ email }` → validates `@INSTITUTION_EMAIL_DOMAIN`, stores hashed OTP in `auth_challenges`, emails code (`202`) |
-| `POST` | `/api/auth/otp/verify` | Public | `{ email, code }` → upserts `users`, creates `sessions` row, sets `HttpOnly` cookie, returns `/api/auth/me` payload |
-| `GET` | `/api/auth/sso/login` & `/callback` | Public | Optional OIDC/OAuth redirect flow restricted to `INSTITUTION_EMAIL_DOMAIN` |
+| `GET` | `/api/auth/me` | Session | `200 { id, email, displayName, rollNumber, role, group, managedGroups[], groupRoles[], memberGroups[], authType, institutionName, emailDomain, ssoConfigured }` |
+| `POST` | `/api/auth/sign-out` | Session | `200 { ok: true }` (clears session cookies) |
+| `POST` | `/api/auth/otp/request` | Public | `{ email }` → validates `@INSTITUTION_EMAIL_DOMAIN`, stores salted SHA-256 OTP in `auth_challenges`, sends via configured email provider (`resend` or `webhook`); never returns or logs codes (`202 { ok, challengeId, expiresIn, delivery }`) |
+| `POST` | `/api/auth/otp/verify` | Public | `{ email, code, challengeId?, displayName?, rollNumber? }` → rate-limited (5 wrong tries max), defaults new users to `student`, creates `sessions` row, sets `HttpOnly` cookie, returns `/api/auth/me` payload |
+| `GET` | `/api/auth/roles` | Admin | `200 { admins[], groupRoles[] }` |
+| `PUT` | `/api/auth/roles` | Admin | `{ scope: 'global', email, role: 'admin'\|'student' }` OR `{ scope: 'group', groupId, email, role: 'convener'\|'deputy_convener'\|'remove' }` |
+| `GET` | `/api/auth/sso/login` & `/callback` | Public | PKCE OIDC Authorization Code flow restricted to `INSTITUTION_EMAIL_DOMAIN` (`501` until `OIDC_*` env vars are configured) |
 
-### C. Member Roster Governance (`server/routes/members.js` — Nirav)
+Sample `GET /api/auth/me` response (used by Akshay’s feed and booking authorization):
+```json
+{
+  "id": "convener@dau.ac.in",
+  "email": "convener@dau.ac.in",
+  "displayName": "Aarav Mehta",
+  "rollNumber": "202401001",
+  "role": "club",
+  "group": "music-club",
+  "managedGroups": ["music-club"],
+  "groupRoles": [{ "groupId": "music-club", "role": "convener" }],
+  "memberGroups": ["photography-and-movie-making-club"],
+  "authType": "institutional",
+  "institutionName": "Dhirubhai Ambani University",
+  "emailDomain": "dau.ac.in",
+  "ssoConfigured": false
+}
+```
+
+### C. Member Roster Governance (`server/routes/members.js` — Nirav — Live)
 | Method | Endpoint | Auth | Request / Response |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/members?group=<id>` | Club / Admin | `200 { members[] }` (`club` limited to `managedGroups`) |
-| `POST` | `/api/members` | Club / Admin | `{ groupId, name, email, role, roll, phone, since }` → validates `@INSTITUTION_EMAIL_DOMAIN`, inserts `Active` member (`201`) |
-| `POST` | `/api/members/import` | Club / Admin | `{ groupId, rows: [{ name, email, role, roll? }] }` → batch upsert inside transaction, returns `{ added, skipped, errors[] }` |
-| `PATCH` | `/api/members/:id` | Club / Admin | `{ version, status?, reason?, name?, role?, roll?, phone? }` → update member or mark `Resigned` |
-| `DELETE` | `/api/members/:id` | Club / Admin | Permanently removes member row (`200 { ok: true }`) |
-| `GET` | `/api/members/export?group=<id>` | Club / Admin | `text/csv` attachment with formula-injection neutralization |
+| `GET` | `/api/members` | Club / Admin | Query: `group=<id>`, `status=Active\|Resigned`, `q`. Returns `200 { group, members[] }` (`club` restricted to `managedGroups`; `student` gets `403`) |
+| `POST` | `/api/members` | Club / Admin | `{ groupId, name, email, role?, roll?, phone?, since? }` → enforces `@INSTITUTION_EMAIL_DOMAIN`, rejects duplicates (`409`), inserts `Active` member (`201`) |
+| `POST` | `/api/members/import` | Club / Admin | `{ groupId, rows: [...] }` or `{ groupId, csv: "..." }`, optional `updateExisting: boolean` → transactional batch import (up to 500 rows), returns `{ groupId, added, updated, skipped, errors[] }` |
+| `PATCH` | `/api/members/:id` | Club / Admin | `{ version, name?, email?, role?, roll?, phone?, since?, status?: 'Active'\|'Resigned', left?, reason? }` → optimistic locking (`409`), updates member or marks resigned (`200`) |
+| `DELETE` | `/api/members/:id` | Club / Admin | Permanently removes member row (`200 { ok: true, id }`) |
+| `GET` | `/api/members/export` | Club / Admin | Query: `group=<id>`. `text/csv` attachment with formula-injection neutralization |
 
 ### D. Student Notification Feed (`server/routes/notifications.js` — Akshay)
 | Method | Endpoint | Auth | Request / Response |

@@ -4,6 +4,7 @@ const { subscribe } = require('../sse');
 
 function handlePublicRoutes(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/health') {
+    db.prepare('SELECT 1').get();
     sendJSON(res, 200, { ok: true, revision: revision() });
     return true;
   }

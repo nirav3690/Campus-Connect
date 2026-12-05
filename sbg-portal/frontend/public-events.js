@@ -75,8 +75,8 @@ function monthKey(date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-function campusCalendarPage(requestedMonth, internal = false, preview = false) {
-  const data = demoState();
+function campusCalendarPage(requestedMonth, internal = false, preview = false, shared) {
+  const data = shared || demoState();
   const today = campusToday();
   const key = /^20\d\d-(0[1-9]|1[0-2])$/.test(requestedMonth || "") ? requestedMonth : today.slice(0, 7);
   const [year, month] = key.split("-").map(Number);
@@ -89,7 +89,7 @@ function campusCalendarPage(requestedMonth, internal = false, preview = false) {
   const visible = internal ? data.bookings.filter(booking => booking.status === "Approved") : preview ? publicEvents(data) : liveProgramme();
   const filterType = internal || preview ? "venue" : "category";
   const choices = filterType === "venue" ? data.venues.filter(venue => internal || venue.active).map(venue => [venue.id, venue.name]) : [...new Set(visible.map(item => item.category))].sort();
-  campusPage(internal ? "Master schedule" : preview ? "Calendar preview" : "Campus calendar", internal || preview ? "Workspace · preview" : "Campus programme",
+  campusPage(internal ? "Master schedule" : preview ? "Calendar preview" : "Campus calendar", shared ? "Shared workspace" : internal || preview ? "Workspace · preview" : "Campus programme",
     internal ? "See approved venue bookings across campus." : preview ? "Browse the sample programme by date and venue." : "Browse published campus events by month and category.", `
     <div class="campus-calendar-bar"><h2 class="campus-heading">${shortDate(`${key}-01`, { month: "long", year: "numeric" })}</h2>
     <nav aria-label="Calendar months">${action("Previous month", `${routeBase}/${previous}${view}`)}${key !== today.slice(0, 7) ? action("This month", `${routeBase}${view}`) : ""}${action("Next month", `${routeBase}/${next}${view}`)}</nav></div>
@@ -117,12 +117,12 @@ function campusVenuesPage(params) {
   if (params.get("view") !== "preview") {
     return campusPage("Venues", "Campus spaces", "Explore spaces used for performances, sports and talks at DAU.", `<div class="campus-grid">${campusSpaces.map(space => `<article class="campus-card${photoCard(space.id)}">
       ${campusPhoto(space.id)}<div class="campus-card-content"><p class="campus-meta">${esc(space.category)}</p><h2>${esc(space.name)}</h2><p>${esc(space.description)}</p>${action("Campus reference", space.source)}</div></article>`).join("")}</div>
-      <p class="campus-note">For event availability and reservations, check with SBG through the <a href="https://sbg.dau.ac.in/">official portal</a>.</p>`, action("Booking guidelines", "#/policy") + action("Try the booking preview", "#/venues?view=preview"));
+      <p class="campus-note">For event availability and reservations, check with SBG through the <a href="https://sbg.dau.ac.in/">official portal</a>.</p>`, action("Booking guidelines", "#/policy") + (location.protocol === "file:" ? "" : action("Bookable venues", "#/venues?view=shared")) + action("Try the booking preview", "#/venues?view=preview"));
   }
   const data = demoState();
   campusPage("Venue preview", "Workspace · preview", "Choose a sample venue to try the booking form.", `<div class="campus-grid">${data.venues.filter(venue => venue.active).map(venue => `<article class="campus-card">
     <p class="campus-meta">${esc(venue.category)}${venue.capacity ? ` · ${venue.capacity} capacity` : ""}</p><h2>${esc(venue.name)}</h2><p>${esc(venue.location)}</p>
-    ${action("Request this venue", `#/booking?venue=${encodeURIComponent(venue.id)}`)}</article>`).join("") || emptyState("No bookable venues are listed.")}</div>
+    ${action("Request this venue", `#/booking?view=preview&venue=${encodeURIComponent(venue.id)}`)}</article>`).join("") || emptyState("No bookable venues are listed.")}</div>
     <p class="campus-note">Sample venues and capacities for the frontend preview.</p>`, action("Campus spaces", "#/venues") + action("Booking policy", "#/policy"));
 }
 
@@ -142,4 +142,3 @@ function campusArchivePage(year, preview = false) {
       ? eventRows(entries, data, "No events are listed for this year.") : `<div class="campus-list">${rows || emptyState("No archived events are listed.")}</div>`,
     year ? action("All years", `#/archive${view}`) : action("Campus programme", `#/events${view}`));
 }
-

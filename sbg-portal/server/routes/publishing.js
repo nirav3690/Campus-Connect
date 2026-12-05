@@ -74,11 +74,18 @@ function saveEvent(body, account, id) {
     const requestedGroup = textField(body, 'group', 120);
     let group = requestedGroup;
     if (account.role === 'club') {
-      group = requestedGroup && account.managedGroups.includes(requestedGroup)
-        ? requestedGroup
-        : (previous?.group || account.group_id);
+      if (requestedGroup && !account.managedGroups.includes(requestedGroup)) {
+        throw new RequestError(403, 'You do not have permission to publish for this group.');
+      }
+      group = requestedGroup || previous?.group || account.group_id;
     }
     if (group && !readGroup(group)) throw new RequestError(422, 'Choose a group from the directory.');
+    if (previous?.archived) throw new RequestError(409, 'Restore this archived event before editing.');
+    if (previous && (group || null) !== (previous.group || null) &&
+        db.prepare(`SELECT 1 FROM reports WHERE event_id=? UNION ALL SELECT 1 FROM bookings WHERE event_id=?
+          UNION ALL SELECT 1 FROM report_exemptions WHERE event_id=?`).get(id, id, id)) {
+      throw new RequestError(409, 'This event has linked records and cannot change groups.');
+    }
     const record = readEventFields(body, group || null, id || `event-${randomUUID()}`);
     const status = account.role === 'admin' && previous ? previous.status : initialStatus(record, account);
     if (previous?.time && !record.start) record.time = previous.time;
@@ -101,6 +108,7 @@ function reviewEvent(id, body) {
     checkVersion(body, row);
     const record = eventRecord(row);
     let status = record.status;
+    if (record.archived) throw new RequestError(409, 'Restore this archived event before reviewing.');
     let featured = record.featured;
     let note = record.note;
     switch (body.action) {
@@ -225,4 +233,3 @@ async function handlePublishingRoutes(req, res, pathname, origin) {
 }
 
 module.exports = { handlePublishingRoutes };
-

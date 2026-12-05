@@ -6,6 +6,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error('PORT / SBG_PORT must be an integer between 1024 and 65535.');
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
 const host = process.env.HOST || '127.0.0.1';
 const dataDir = path.resolve(process.env.DATA_DIR || process.env.SBG_DATA_DIR || path.join(root, '.sbg-local'));
 const publicOrigin = process.env.PUBLIC_ORIGIN ? process.env.PUBLIC_ORIGIN.replace(/\/$/, '') : '';
@@ -18,20 +19,43 @@ if (publicOrigin && !process.env.ALLOWED_HOSTS) {
   allowedHosts.add(new URL(publicOrigin).host);
 }
 
+const emailDomain = (process.env.INSTITUTION_EMAIL_DOMAIN || 'dau.ac.in').toLowerCase().replace(/^@/, '');
+
+const oidc = {
+  clientId: process.env.OIDC_CLIENT_ID || '',
+  clientSecret: process.env.OIDC_CLIENT_SECRET || '',
+  authUrl: process.env.OIDC_AUTH_URL || '',
+  tokenUrl: process.env.OIDC_TOKEN_URL || '',
+  userinfoUrl: process.env.OIDC_USERINFO_URL || '',
+  redirectUri: process.env.OIDC_REDIRECT_URI || (publicOrigin ? `${publicOrigin}/api/auth/sso/callback` : ''),
+  scope: process.env.OIDC_SCOPE || 'openid email profile'
+};
+oidc.configured = Boolean(oidc.clientId && oidc.clientSecret && oidc.authUrl && oidc.tokenUrl && oidc.userinfoUrl);
+
 module.exports = {
   root,
   assetsRoot: path.join(root, 'assets'),
+  nodeEnv,
   port,
   host,
   dataDir,
   dbPath: path.join(dataDir, 'publishing.sqlite'),
   publicOrigin,
   allowedHosts,
+  trustProxy: process.env.TRUST_PROXY === '1',
   institutionName: process.env.INSTITUTION_NAME || 'Dhirubhai Ambani University',
-  emailDomain: (process.env.INSTITUTION_EMAIL_DOMAIN || 'dau.ac.in').toLowerCase(),
+  emailDomain,
+  otpTtlSeconds: Number(process.env.OTP_TTL_SECONDS || 600),
+  otpDelivery: process.env.OTP_DELIVERY || (process.env.RESEND_API_KEY ? 'resend' : process.env.EMAIL_WEBHOOK_URL ? 'webhook' : 'none'),
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || `SBG Portal <noreply@${emailDomain}>`,
+  emailWebhookUrl: process.env.EMAIL_WEBHOOK_URL || '',
+  emailWebhookSecret: process.env.EMAIL_WEBHOOK_SECRET || '',
+  oidc,
   sessionSeconds: 8 * 60 * 60,
   sessionCookie: 'sbg_publishing',
   legacySessionCookie: 'cc_session',
+  ssoStateCookie: 'sbg_sso_state',
   audiences: ['Open for all', 'Co-curricular', 'Club only'],
   categories: ['Arts', 'Community', 'Conference', 'Culture', 'Professional', 'Sports', 'Technology', 'Workshop', 'Other'],
   notificationScopes: ['PUBLIC', 'MEMBERS_ONLY'],
@@ -54,6 +78,8 @@ module.exports = {
     'frontend/workspace-reports.js',
     'frontend/workspace-members.js',
     'frontend/workspace-admin.js',
+    'frontend/shared.js',
+    'frontend/notifications.js',
     'frontend/router.js'
   ]),
   mimeTypes: {

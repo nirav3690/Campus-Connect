@@ -1,14 +1,14 @@
-function reportPage(params, admin = false) {
-  if (!requirePreview(admin)) return;
-  const data = demoState();
-  const past = data.events.filter(event => event.status === "Approved" && event.through < campusToday() && (admin || event.group === defaultDemoGroup));
+function reportPage(params, admin = false, shared) {
+  if (!shared && !requirePreview(admin)) return;
+  const data = shared || demoState();
+  const past = shared ? data.events : data.events.filter(event => event.status === "Approved" && event.through < campusToday() && (admin || event.group === defaultDemoGroup));
   const id = params.get("event");
   const selected = past.find(event => event.id === id && !data.exemptions.includes(id));
-  if (id && !selected) return campusPage("Report unavailable", "Workspace · preview", "Choose an eligible past event to open its report.", action("Back to reports", "#/reports"));
-  if (selected && !admin) return reportForm(selected, data);
+  if (id && !selected) return campusPage("Report unavailable", workspaceLabel(shared), "Choose an eligible past event to open its report.", action("Back to reports", "#/reports"));
+  if (selected && !admin) return reportForm(selected, data, shared);
   const reportByEvent = new Map(data.reports.map(report => [report.eventId, report]));
   const state = event => data.exemptions.includes(event.id) ? "Exempt" : reportByEvent.has(event.id) ? "Submitted" : "Outstanding";
-  campusPage(admin ? "Report tracking" : "Event reports", "Workspace · preview", "Review post-event records for completed events.", `
+  campusPage(admin ? "Report tracking" : "Event reports", workspaceLabel(shared), "Review post-event records for completed events.", `
     <form class="campus-filters" id="reportFilters"><label>Search <input name="query" type="search" placeholder="Event or group"></label>
     <label>Status<select name="status"><option value="">All statuses</option>${selectOptions(["Outstanding", "Submitted", "Exempt"])}</select></label><output aria-live="polite"></output></form>
     <p id="reportMessage" class="campus-feedback" role="status" tabindex="-1" hidden></p><div class="campus-list" id="reportRows"></div>`, action("Workspace", "#/workspace") + (admin ? `<button class="campus-button primary" type="button" id="exportReports">Export reports</button>` : ""));
@@ -33,6 +33,13 @@ function reportPage(params, admin = false) {
     const button = event.target.closest("[data-exemption]");
     if (!button) return;
     const eventId = button.dataset.exemption;
+    if (shared) {
+      if (reportByEvent.has(eventId)) return focusFeedback(document.getElementById("reportMessage"), "A report was already submitted for this event.");
+      const exempt = data.exemptions.includes(eventId);
+      const reason = exempt ? "" : window.prompt("Reason for exemption (optional)");
+      if (!exempt && reason === null) return;
+      return sharedDecision(button, "reports/" + encodeURIComponent(eventId) + "/exemption", "POST", { exempt: !exempt, reason: (reason || "").trim() }, document.getElementById("reportMessage"));
+    }
     const latest = demoState();
     if (latest.reports.some(report => report.eventId === eventId)) return focusFeedback(document.getElementById("reportMessage"), "A report was already submitted for this event.");
     const exempt = latest.exemptions.includes(eventId);
@@ -42,7 +49,26 @@ function reportPage(params, admin = false) {
     refresh();
     focusFeedback(document.getElementById("reportMessage"), exempt ? "Reporting requirement restored." : "Event marked exempt.");
   });
-  document.getElementById("exportReports").addEventListener("click", () => {
+  document.getElementById("exportReports").addEventListener("click", async () => {
+    if (shared) {
+      try {
+        const response = await fetch("/api/reports/export", { credentials: "same-origin", cache: "no-store" });
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error || "Could not export reports.");
+        }
+        const csv = await response.text();
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "sbg-event-reports.csv";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        focusFeedback(document.getElementById("reportMessage"), error.message);
+      }
+      return;
+    }
     const latest = demoState();
     const rows = latest.reports.map(report => {
       const event = latest.events.find(item => item.id === report.eventId);
@@ -52,10 +78,10 @@ function reportPage(params, admin = false) {
   });
 }
 
-function reportForm(event, data) {
+function reportForm(event, data, shared) {
   const report = data.reports.find(item => item.eventId === event.id);
   const urls = [["document", "Report document URL", true], ["photos", "Event photos folder URL", true], ["participants", "Participants sheet URL", false], ["awards", "Awards document URL", false]];
-  campusPage(report ? "Edit event report" : "Submit event report", "Workspace · preview", event.name, `<form class="campus-card campus-form" id="eventReport">
+  campusPage(report ? "Edit event report" : "Submit event report", workspaceLabel(shared), event.name, `<form class="campus-card campus-form" id="eventReport">
     <label>Attendance<input type="number" name="attendance" min="0" max="1000000" required value="${esc(report?.attendance)}"></label>
     <label>Event level<select name="level">${selectOptions(["Institute", "Inter-college", "Regional", "National", "International"], report?.level)}</select></label>
     <label class="wide">Summary<textarea name="summary" maxlength="2000" required>${esc(report?.summary)}</textarea></label>
@@ -66,6 +92,18 @@ function reportForm(event, data) {
   form.addEventListener("submit", submission => {
     submission.preventDefault();
     const fields = new FormData(form);
+    if (shared) {
+      return saveSharedForm(form, "reports/" + encodeURIComponent(event.id), null, {
+        version: report ? report.version : 0,
+        attendance: Number(fields.get("attendance")),
+        level: fields.get("level"),
+        summary: fields.get("summary").trim(),
+        documentUrl: fields.get("document").trim(),
+        photosUrl: fields.get("photos").trim(),
+        participantsUrl: fields.get("participants").trim(),
+        awardsUrl: fields.get("awards").trim()
+      }, "#/reports", "PUT");
+    }
     const latest = demoState();
     if (latest.exemptions.includes(event.id) || !latest.events.some(item => item.id === event.id && item.group === defaultDemoGroup && item.status === "Approved" && item.through < campusToday())) return formError(form, "This event is no longer eligible for a report.");
     const item = { id: event.id, eventId: event.id, attendance: Number(fields.get("attendance")), level: fields.get("level"), summary: fields.get("summary").trim() };
