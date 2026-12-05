@@ -9,8 +9,12 @@ From this folder, use Node.js 24 or later. The service binds to `127.0.0.1:8137`
 ```powershell
 node server.cjs account admin
 node server.cjs account club music-club
+node server.cjs user-role admin@dau.ac.in admin
+node server.cjs group-role music-club convenor@dau.ac.in convener
 node server.cjs
 ```
+
+Run automated tests with `node --test tests/*.test.js`. See [DEPLOYMENT.md](./DEPLOYMENT.md) for shared hosting (Render / Docker / persistent SQLite disk / OTP & OIDC setup).
 
 Each account command displays a generated access code in your terminal. Save it privately. Run `node server.cjs groups` to find other group IDs. Reissuing a code signs out existing sessions for that account.
 

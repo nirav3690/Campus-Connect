@@ -22,6 +22,7 @@ function subscribe(res) {
   const heartbeat = setInterval(() => {
     if (!res.write(': keepalive\n\n')) res.end();
   }, 25000);
+  heartbeat.unref?.();
   res.on('close', () => {
     listeners.delete(res);
     clearInterval(heartbeat);
@@ -29,5 +30,11 @@ function subscribe(res) {
   res.on('error', () => res.destroy());
 }
 
-module.exports = { subscribe, broadcast };
+function closeSseListeners() {
+  for (const listener of listeners) {
+    try { listener.end(); } catch {}
+  }
+  listeners.clear();
+}
 
+module.exports = { subscribe, broadcast, closeSseListeners };

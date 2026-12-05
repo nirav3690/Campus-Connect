@@ -1,1 +1,4 @@
 .sbg-local/
+.env
+.env.*
+!.env.example

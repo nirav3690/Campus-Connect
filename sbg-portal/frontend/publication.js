@@ -129,6 +129,7 @@ function publishingSignIn() {
   const form = document.getElementById("publishingLogin");
   bindPublishingForm(form, async values => {
     await publicationRequest("/api/publishing/sign-in", "POST", values);
+    if (typeof authSessionCache !== "undefined") authSessionCache = undefined;
     if (form.isConnected) void publishingPage(...publishingRouteArgs());
   });
 }
@@ -163,6 +164,7 @@ function bindPublishingSignOut() {
     button.disabled = true;
     try {
       await publicationRequest("/api/publishing/sign-out", "POST", {});
+      if (typeof authSessionCache !== "undefined") authSessionCache = null;
       if (button.isConnected) location.hash = "#/login";
     } catch (error) {
       if (button.isConnected) {

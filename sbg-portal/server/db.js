@@ -31,6 +31,66 @@ function transaction(operation) {
   }
 }
 
+function columnMap(tableName) {
+  return new Map(db.prepare(`PRAGMA table_info(${tableName})`).all().map(col => [col.name, col]));
+}
+
+function upgradePrototypeSchema() {
+  const groupCols = columnMap('groups');
+  if (!groupCols.has('is_active')) {
+    db.exec('ALTER TABLE groups ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))');
+  }
+  if (!groupCols.has('updated_at')) {
+    db.exec("ALTER TABLE groups ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    db.exec("UPDATE groups SET updated_at = datetime('now') WHERE updated_at = ''");
+  }
+
+  const eventCols = columnMap('events');
+  if (!eventCols.has('archived')) {
+    db.exec('ALTER TABLE events ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))');
+  }
+  if (!eventCols.has('created_at')) {
+    db.exec("ALTER TABLE events ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
+    db.exec("UPDATE events SET created_at = datetime('now') WHERE created_at = ''");
+  }
+  if (!eventCols.has('updated_at')) {
+    db.exec("ALTER TABLE events ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    db.exec("UPDATE events SET updated_at = datetime('now') WHERE updated_at = ''");
+  }
+
+  const challengeCols = columnMap('auth_challenges');
+  if (!challengeCols.has('attempts')) {
+    db.exec('ALTER TABLE auth_challenges ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
+  }
+
+  const sessionCols = columnMap('sessions');
+  if (!sessionCols.has('user_email') || sessionCols.get('account_id')?.notnull === 1) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      transaction(() => {
+        db.exec(`
+          CREATE TABLE sessions_migrated (
+            token_hash TEXT PRIMARY KEY,
+            account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+            user_email TEXT REFERENCES users(email) ON DELETE CASCADE,
+            expires INTEGER NOT NULL,
+            CHECK (account_id IS NOT NULL OR user_email IS NOT NULL)
+          );
+          INSERT INTO sessions_migrated (token_hash, account_id, user_email, expires)
+          SELECT token_hash, account_id, NULL, expires FROM sessions;
+          DROP TABLE sessions;
+          ALTER TABLE sessions_migrated RENAME TO sessions;
+          CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires);
+        `);
+      });
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+  }
+}
+
+upgradePrototypeSchema();
+
 transaction(() => {
   if (!db.prepare('SELECT revision FROM publication WHERE id = 1').get()) {
     const insertGroup = db.prepare('INSERT INTO groups (id, content) VALUES (?, ?)');
@@ -76,6 +136,16 @@ const groupRecord = ({ content, is_active, version }) => ({
 });
 const isPublicEvent = event => event.status === 'Published' && event.audience !== 'Club only';
 
+function cleanupExpired(nowSeconds = Math.floor(Date.now() / 1000)) {
+  db.prepare('DELETE FROM sessions WHERE expires <= ?').run(nowSeconds);
+  db.prepare('DELETE FROM auth_challenges WHERE expires <= ? OR consumed = 1').run(nowSeconds);
+}
+
+function closeDb() {
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
+  try { db.close(); } catch {}
+}
+
 module.exports = {
   db,
   transaction,
@@ -85,6 +155,8 @@ module.exports = {
   readGroup,
   eventRecord,
   groupRecord,
-  isPublicEvent
+  isPublicEvent,
+  cleanupExpired,
+  closeDb
 };
 
