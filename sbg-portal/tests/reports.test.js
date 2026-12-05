@@ -1,5 +1,8 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
 const { startTestServer } = require('./helpers');
 
 function pastDay(daysAgo) {
@@ -187,5 +190,96 @@ describe('Post-Event Reports, Exemptions, Archives & Portal Settings', () => {
     });
     assert.equal(settingsUpdated.status, 200);
     assert.equal(settingsUpdated.data.constitutionUrl, 'https://example.org/const.pdf');
+
+    // Create a booking and verify bookings, reports, and settings survive a server restart
+    const restartDir = mkdtempSync(path.join(tmpdir(), 'sbg-restart-'));
+    try {
+      const istNow = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const future = new Date(`${istNow}T00:00:00Z`);
+      future.setUTCDate(future.getUTCDate() + 5);
+      const bookingDay = future.toISOString().slice(0, 10);
+
+      const first = await startTestServer(18208, {}, restartDir);
+      try {
+        first.cli('user-role', 'persist.admin@dau.ac.in', 'admin');
+        first.cli('group-role', 'music-club', 'persist.rep@dau.ac.in', 'convener');
+        const pAdmin = (await first.signInOtp('persist.admin@dau.ac.in')).cookie;
+        const pMusic = (await first.signInOtp('persist.rep@dau.ac.in')).cookie;
+
+        const pEv = await first.api('/api/publishing/events', {
+          method: 'POST',
+          cookie: pAdmin,
+          body: {
+            group: 'music-club',
+            name: 'Persisted Completed Event',
+            description: 'Must survive restart.',
+            category: 'Culture',
+            audience: 'Open for all',
+            date: completedDate,
+            venue: 'Amphitheatre'
+          }
+        });
+        const pPub = await first.api(`/api/publishing/events/${pEv.data.id}/review`, {
+          method: 'POST',
+          cookie: pAdmin,
+          body: { action: 'publish', version: pEv.data.version }
+        });
+        await first.api(`/api/reports/${pPub.data.id}`, {
+          method: 'PUT',
+          cookie: pMusic,
+          body: {
+            attendance: 180,
+            level: 'Institute',
+            summary: 'Persisted report.',
+            documentUrl: 'https://example.org/r.pdf',
+            photosUrl: 'https://example.org/p'
+          }
+        });
+        const s0 = await first.api('/api/settings');
+        await first.api('/api/settings', {
+          method: 'PATCH',
+          cookie: pAdmin,
+          body: { version: s0.data.version, constitutionUrl: 'https://example.org/const.pdf' }
+        });
+        const persistBooking = await first.api('/api/bookings', {
+          method: 'POST',
+          cookie: pMusic,
+          body: {
+            groupId: 'music-club',
+            name: 'Persisted Rehearsal',
+            description: 'Must survive restart.',
+            audience: 'Closed club',
+            mode: 'daily',
+            date: bookingDay,
+            startTime: '15:00',
+            endTime: '16:00',
+            attendees: 15,
+            venues: ['student-activity-room']
+          }
+        });
+        assert.equal(persistBooking.status, 201);
+      } finally {
+        await first.close();
+      }
+
+      const restarted = await startTestServer(18209, {}, restartDir);
+      try {
+        const restartedAdminCookie = (await restarted.signInOtp('persist.admin@dau.ac.in')).cookie;
+        const persistedSettings = await restarted.api('/api/settings');
+        assert.equal(persistedSettings.data.constitutionUrl, 'https://example.org/const.pdf');
+
+        const persistedReports = await restarted.api('/api/reports', { cookie: restartedAdminCookie });
+        assert.ok(persistedReports.data.reports.some(r => r.attendance === 180));
+
+        const persistedSchedule = await restarted.api(`/api/bookings?scope=schedule&month=${bookingDay.slice(0, 7)}`, {
+          cookie: restartedAdminCookie
+        });
+        assert.ok(persistedSchedule.data.bookings.some(b => b.name === 'Persisted Rehearsal'));
+      } finally {
+        await restarted.close();
+      }
+    } finally {
+      rmSync(restartDir, { recursive: true, force: true });
+    }
   });
 });

@@ -24,7 +24,10 @@ sbg-portal/
 │   ├── workspace-bookings.js   # Venue booking policy, conflict checks, forms & request queue
 │   ├── workspace-reports.js    # Post-event reports & CSV export
 │   ├── workspace-members.js    # Member roster UI
-│   └── workspace-admin.js      # Clubs/Venues admin, event archives & portal settings
+│   ├── workspace-admin.js      # Clubs/Venues admin, event archives & portal settings
+│   ├── shared.js               # Live shared workspace loader, dashboard & form helpers
+│   └── notifications.js        # Live public & members-only notification feed UI
+├── tests/                      # Node.js automated test suite (node --test tests/*.test.js)
 ├── server.cjs                  # CLI entrypoint + HTTP dispatcher
 └── server/
     ├── config.js               # Env config (PORT, HOST, DATA_DIR, INSTITUTION_EMAIL_DOMAIN, ALLOWED_HOSTS)
@@ -33,6 +36,7 @@ sbg-portal/
     ├── http.js                 # RequestError, JSON body/response helpers, validators, static files
     ├── auth.js                 # Session cookies, role guards, access-code sign-in
     ├── sse.js                  # EventSource live-update stream (/api/publication/updates)
+    ├── workflows.js            # Shared validation, optimistic locking & SQLite CRUD helpers
     └── routes/
         ├── public.js           # [Live] Health, public programme snapshot, SSE stream
         ├── publishing.js       # [Live] Publishing workspace CRUD & event review

@@ -236,5 +236,113 @@ describe('Shared Venues & Booking Workflows', () => {
     });
     assert.equal(cancelRes.status, 200);
     assert.equal(cancelRes.data.booking.status, 'Cancelled');
+
+    // Co-curricular 14-day window + pending edit + stale version + rejection + continuous interior-day overlap
+    const coTooSoon = await ctx.api('/api/bookings', {
+      method: 'POST',
+      cookie: musicConvenerCookie,
+      body: {
+        groupId: 'music-club',
+        name: 'Workshop Soon',
+        description: 'Needs 14 days.',
+        audience: 'Co-curricular',
+        mode: 'daily',
+        date: futureDay(10),
+        startTime: '10:00',
+        endTime: '12:00',
+        attendees: 50,
+        venues: ['seminar-hall']
+      }
+    });
+    assert.equal(coTooSoon.status, 422);
+
+    const pendingReq = await ctx.api('/api/bookings', {
+      method: 'POST',
+      cookie: musicConvenerCookie,
+      body: {
+        groupId: 'music-club',
+        name: 'Multi-day Festival Setup',
+        description: 'Continuous 3-day booking.',
+        audience: 'Co-curricular',
+        mode: 'continuous',
+        date: futureDay(25),
+        through: futureDay(27),
+        startTime: '09:00',
+        endTime: '18:00',
+        attendees: 60,
+        venues: ['seminar-hall']
+      }
+    });
+    assert.equal(pendingReq.status, 201);
+    const pendingBooking = pendingReq.data.booking;
+
+    // Stale edit returns 409
+    assert.equal((await ctx.api(`/api/bookings/${pendingBooking.id}`, {
+      method: 'PATCH',
+      cookie: musicConvenerCookie,
+      body: { version: 99, name: 'Stale' }
+    })).status, 409);
+
+    // Valid pending edit updates name and increments version
+    const edited = await ctx.api(`/api/bookings/${pendingBooking.id}`, {
+      method: 'PATCH',
+      cookie: musicConvenerCookie,
+      body: { version: pendingBooking.version, name: 'Multi-day Festival Setup v2' }
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.data.booking.name, 'Multi-day Festival Setup v2');
+
+    // Admin approves continuous 3-day booking -> blocks interior day (day 26)
+    const approvedCont = await ctx.api(`/api/bookings/${edited.data.booking.id}/review`, {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { action: 'Approved', version: edited.data.booking.version }
+    });
+    assert.equal(approvedCont.status, 200);
+
+    const middleDayOverlap = await ctx.api('/api/bookings', {
+      method: 'POST',
+      cookie: progConvenerCookie,
+      body: {
+        groupId: 'programming-club',
+        name: 'Middle Day Clash',
+        description: 'Clashes on interior day 26.',
+        audience: 'Closed club',
+        mode: 'daily',
+        date: futureDay(26),
+        startTime: '14:00',
+        endTime: '16:00',
+        attendees: 20,
+        venues: ['seminar-hall']
+      }
+    });
+    assert.equal(middleDayOverlap.status, 409);
+
+    // Reject workflow with review note
+    const toReject = await ctx.api('/api/bookings', {
+      method: 'POST',
+      cookie: progConvenerCookie,
+      body: {
+        groupId: 'programming-club',
+        name: 'Late Auditorium Hold',
+        description: 'Needs manual review.',
+        audience: 'Co-curricular',
+        mode: 'daily',
+        date: futureDay(30),
+        startTime: '18:00',
+        endTime: '20:00',
+        attendees: 100,
+        venues: ['auditorium']
+      }
+    });
+    assert.equal(toReject.status, 201);
+    const rejected = await ctx.api(`/api/bookings/${toReject.data.booking.id}/review`, {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { action: 'Rejected', version: toReject.data.booking.version, note: 'Maintenance scheduled.' }
+    });
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.data.booking.status, 'Rejected');
+    assert.equal(rejected.data.booking.reviewNote, 'Maintenance scheduled.');
   });
 });

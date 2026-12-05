@@ -235,4 +235,43 @@ describe('Notifications & MEMBERS_ONLY Feed Governance', () => {
     const afterArchive = await ctx.api('/api/notifications?scope=PUBLIC&includeExpired=true', { cookie: studentCookie });
     assert.equal(afterArchive.data.notifications.some(n => n.title === 'Past Auditions'), false);
   });
+
+  test('broadcasts revision-only SSE updates without leaking private notices into /api/publication or stream', async () => {
+    const controller = new AbortController();
+    const sseRes = await fetch(`${ctx.baseUrl}/api/publication/updates`, { signal: controller.signal });
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body.getReader();
+    const decoder = new TextDecoder();
+
+    const firstChunk = await reader.read();
+    const initialText = decoder.decode(firstChunk.value);
+    const initialRev = Number(/data:\s*(\d+)/.exec(initialText)?.[1]);
+    assert.ok(Number.isInteger(initialRev));
+
+    const secretTitle = 'Top Secret Member Audition';
+    const postRes = await ctx.api('/api/notifications', {
+      method: 'POST',
+      cookie: musicConvenerCookie,
+      body: {
+        groupId: 'music-club',
+        title: secretTitle,
+        summary: 'Private member-only schedule.',
+        audienceScope: 'MEMBERS_ONLY',
+        categoryTag: 'Recruitment'
+      }
+    });
+    assert.equal(postRes.status, 201);
+
+    const nextChunk = await reader.read();
+    const nextText = decoder.decode(nextChunk.value);
+    const nextRev = Number(/data:\s*(\d+)/.exec(nextText)?.[1]);
+    assert.equal(nextRev, initialRev + 1);
+    assert.equal(nextText.includes(secretTitle), false);
+
+    controller.abort();
+
+    const pubRes = await ctx.api('/api/publication');
+    assert.equal(pubRes.status, 200);
+    assert.equal(JSON.stringify(pubRes.data).includes(secretTitle), false);
+  });
 });
