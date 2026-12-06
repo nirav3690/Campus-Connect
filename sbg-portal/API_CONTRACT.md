@@ -89,6 +89,7 @@ Errors return `{ "error": "Human-readable message" }` with standard HTTP status 
 ### B. Institutional Auth, SSO & Roles (`server/routes/auth.js` — Nirav — Live)
 | Method | Endpoint | Auth | Request / Response |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/auth/config` | Public | `200 { institutionName, emailDomain, otpConfigured, ssoConfigured }` |
 | `GET` | `/api/auth/me` | Session | `200 { id, email, displayName, rollNumber, role, group, managedGroups[], groupRoles[], memberGroups[], authType, institutionName, emailDomain, ssoConfigured }` |
 | `POST` | `/api/auth/sign-out` | Session | `200 { ok: true }` (clears session cookies) |
 | `POST` | `/api/auth/otp/request` | Public | `{ email }` → validates `@INSTITUTION_EMAIL_DOMAIN`, stores salted SHA-256 OTP in `auth_challenges`, sends via configured email provider (`resend` or `webhook`); never returns or logs codes (`202 { ok, challengeId, expiresIn, delivery }`) |

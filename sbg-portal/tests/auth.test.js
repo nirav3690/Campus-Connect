@@ -126,8 +126,19 @@ describe('Institutional Auth, OTP & RBAC', () => {
     assert.equal((await ctx.api('/api/auth/me', { cookie: leadSession.cookie })).status, 401);
   });
 
-  test('returns 501 for unconfigured OIDC SSO login', async () => {
+  test('returns 501 for unconfigured OIDC SSO login and exposes auth config + doctor check', async () => {
     const res = await ctx.api('/api/auth/sso/login');
     assert.equal(res.status, 501);
+
+    const cfg = await ctx.api('/api/auth/config');
+    assert.equal(cfg.status, 200);
+    assert.equal(cfg.data.emailDomain, 'dau.ac.in');
+    assert.equal(cfg.data.otpConfigured, true);
+    assert.equal(cfg.data.ssoConfigured, false);
+
+    const doctor = JSON.parse(ctx.cli('doctor'));
+    assert.equal(doctor.foreignKeyIssues, 0);
+    assert.equal(doctor.counts.groups, 30);
+    assert.equal(doctor.otpConfigured, true);
   });
 });

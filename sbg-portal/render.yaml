@@ -21,18 +21,7 @@ services:
         value: /data
       - key: TRUST_PROXY
         value: "1"
-      - key: ALLOWED_HOSTS
-        value: "*"
       - key: INSTITUTION_NAME
         value: Dhirubhai Ambani University
       - key: INSTITUTION_EMAIL_DOMAIN
         value: dau.ac.in
-      - key: PUBLIC_ORIGIN
-        sync: false
-      - key: OTP_DELIVERY
-        value: resend
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-

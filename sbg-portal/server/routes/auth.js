@@ -37,6 +37,16 @@ function decodeSsoState(token) {
 async function handleAuthRoutes(req, res, pathname, origin, searchParams) {
   if (!pathname.startsWith('/api/auth')) return false;
 
+  if (req.method === 'GET' && pathname === '/api/auth/config') {
+    sendJSON(res, 200, {
+      institutionName: config.institutionName,
+      emailDomain: config.emailDomain,
+      otpConfigured: config.otpConfigured,
+      ssoConfigured: config.oidc.configured
+    });
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/auth/me') {
     const account = accountFrom(req);
     if (!account) throw new RequestError(401, 'Not signed in.');

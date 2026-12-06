@@ -1,0 +1,9 @@
+.sbg-local/
+.env
+.env.*
+tests/
+*.sqlite
+*.sqlite-*
+node_modules/
+.git/
+

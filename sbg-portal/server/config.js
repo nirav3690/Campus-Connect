@@ -9,14 +9,22 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
 const nodeEnv = process.env.NODE_ENV || 'development';
 const host = process.env.HOST || '127.0.0.1';
 const dataDir = path.resolve(process.env.DATA_DIR || process.env.SBG_DATA_DIR || path.join(root, '.sbg-local'));
-const publicOrigin = process.env.PUBLIC_ORIGIN ? process.env.PUBLIC_ORIGIN.replace(/\/$/, '') : '';
+const rawOrigin = process.env.PUBLIC_ORIGIN
+  || process.env.RENDER_EXTERNAL_URL
+  || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '')
+  || (process.env.FLY_APP_NAME ? `https://${process.env.FLY_APP_NAME}.fly.dev` : '');
+const publicOrigin = rawOrigin ? new URL(rawOrigin).origin : '';
+
 const allowedHosts = new Set(
   process.env.ALLOWED_HOSTS
     ? process.env.ALLOWED_HOSTS.split(',').map(item => item.trim()).filter(Boolean)
     : [`127.0.0.1:${port}`, `localhost:${port}`]
 );
-if (publicOrigin && !process.env.ALLOWED_HOSTS) {
-  allowedHosts.add(new URL(publicOrigin).host);
+if (!process.env.ALLOWED_HOSTS) {
+  if (publicOrigin) allowedHosts.add(new URL(publicOrigin).host);
+  if (process.env.RENDER_EXTERNAL_HOSTNAME) allowedHosts.add(process.env.RENDER_EXTERNAL_HOSTNAME.trim());
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) allowedHosts.add(process.env.RAILWAY_PUBLIC_DOMAIN.trim());
+  if (process.env.FLY_APP_NAME) allowedHosts.add(`${process.env.FLY_APP_NAME.trim()}.fly.dev`);
 }
 
 const emailDomain = (process.env.INSTITUTION_EMAIL_DOMAIN || 'dau.ac.in').toLowerCase().replace(/^@/, '');
@@ -51,6 +59,10 @@ module.exports = {
   emailFrom: process.env.EMAIL_FROM || `SBG Portal <noreply@${emailDomain}>`,
   emailWebhookUrl: process.env.EMAIL_WEBHOOK_URL || '',
   emailWebhookSecret: process.env.EMAIL_WEBHOOK_SECRET || '',
+  get otpConfigured() {
+    return (this.otpDelivery === 'resend' && Boolean(this.resendApiKey)) ||
+      (this.otpDelivery === 'webhook' && Boolean(this.emailWebhookUrl));
+  },
   oidc,
   sessionSeconds: 8 * 60 * 60,
   sessionCookie: 'sbg_publishing',

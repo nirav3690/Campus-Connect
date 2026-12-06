@@ -1,7 +1,7 @@
 const { createServer } = require('node:http');
 const config = require('./server/config');
 const { campusGroups } = require('./data/directory.js');
-const { cleanupExpired, closeDb } = require('./server/db');
+const { db, cleanupExpired, closeDb } = require('./server/db');
 const { accountCommand, assignGlobalRole, assignGroupRole } = require('./server/auth');
 const { closeSseListeners } = require('./server/sse');
 const { RequestError, sendJSON, resolveOrigin, serveStaticFile } = require('./server/http');
@@ -48,9 +48,38 @@ if (command === 'account') {
 } else if (command === 'groups') {
   campusGroups.forEach(group => console.log(`${group.id}\t${group.name}`));
   closeDb();
+} else if (command === 'doctor') {
+  const fkIssues = db.prepare('PRAGMA foreign_key_check').all();
+  const counts = {
+    groups: db.prepare('SELECT COUNT(*) AS c FROM groups').get().c,
+    events: db.prepare('SELECT COUNT(*) AS c FROM events').get().c,
+    venues: db.prepare('SELECT COUNT(*) AS c FROM venues').get().c,
+    admins: db.prepare("SELECT COUNT(*) AS c FROM users WHERE global_role = 'admin'").get().c,
+    groupRoles: db.prepare('SELECT COUNT(*) AS c FROM group_roles').get().c,
+    accessCodeAccounts: db.prepare('SELECT COUNT(*) AS c FROM accounts').get().c
+  };
+  const report = {
+    nodeVersion: process.version,
+    nodeEnv: config.nodeEnv,
+    host: config.host,
+    port: config.port,
+    dataDir: config.dataDir,
+    publicOrigin: config.publicOrigin || null,
+    allowedHosts: [...config.allowedHosts],
+    trustProxy: config.trustProxy,
+    institutionEmailDomain: config.emailDomain,
+    otpDelivery: config.otpDelivery,
+    otpConfigured: config.otpConfigured,
+    ssoConfigured: config.oidc.configured,
+    foreignKeyIssues: fkIssues.length,
+    counts
+  };
+  console.log(JSON.stringify(report, null, 2));
+  closeDb();
+  if (fkIssues.length > 0) process.exit(1);
 } else if (command) {
   closeDb();
-  throw new Error('Use “node server.cjs”, “node server.cjs groups”, “node server.cjs account”, “node server.cjs user-role”, or “node server.cjs group-role”.');
+  throw new Error('Use “node server.cjs”, “node server.cjs groups”, “node server.cjs account”, “node server.cjs user-role”, “node server.cjs group-role”, or “node server.cjs doctor”.');
 } else {
   cleanupExpired();
   const cleanupTimer = setInterval(() => cleanupExpired(), 60 * 60 * 1000);

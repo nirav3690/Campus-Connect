@@ -1,0 +1,23 @@
+services:
+  sbg-portal:
+    build: .
+    ports:
+      - "8137:8137"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8137
+      DATA_DIR: /data
+      PUBLIC_ORIGIN: http://127.0.0.1:8137
+      ALLOWED_HOSTS: 127.0.0.1:8137,localhost:8137
+      TRUST_PROXY: "0"
+    volumes:
+      - sbg_data:/data
+    restart: unless-stopped
+
+volumes:
+  sbg_data:
+

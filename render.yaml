@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: campus-connect-sbg
+    runtime: docker
+    rootDir: sbg-portal
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: sbg-sqlite-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "8137"
+      - key: DATA_DIR
+        value: /data
+      - key: TRUST_PROXY
+        value: "1"
+      - key: INSTITUTION_NAME
+        value: Dhirubhai Ambani University
+      - key: INSTITUTION_EMAIL_DOMAIN
+        value: dau.ac.in

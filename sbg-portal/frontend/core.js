@@ -154,7 +154,10 @@ function focusFeedback(element, message) {
 }
 
 function formError(form, message) {
-  focusFeedback(form.querySelector("[data-form-error]"), message);
+  const el = form.querySelector("[data-form-error]");
+  if (!el) return;
+  el.setAttribute("role", "alert");
+  focusFeedback(el, message);
 }
 
 function feedback() {

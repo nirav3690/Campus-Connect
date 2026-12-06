@@ -1,9 +1,29 @@
 let authSessionCache;
 let authSessionPending;
+let authConfigCache;
+let authConfigPending;
 let pendingOtpChallenge = null;
 
 function isServerAvailable() {
   return /^https?:$/.test(location.protocol);
+}
+
+async function loadAuthConfig() {
+  if (!isServerAvailable()) return null;
+  if (authConfigCache !== undefined) return authConfigCache;
+  if (authConfigPending) return authConfigPending;
+  authConfigPending = (async () => {
+    try {
+      authConfigCache = await publicationRequest("/api/auth/config");
+      return authConfigCache;
+    } catch {
+      authConfigCache = null;
+      return null;
+    } finally {
+      authConfigPending = undefined;
+    }
+  })();
+  return authConfigPending;
 }
 
 async function loadAuthSession(force = false) {
@@ -37,7 +57,7 @@ function roleLabel(role) {
   return "Student";
 }
 
-function renderUniversitySignInCard(session) {
+function renderUniversitySignInCard(session, authConfig, next) {
   if (!isServerAvailable()) {
     return `<article class="campus-card"><p class="campus-meta">University service</p><h2>Official account</h2><p>Run the local SBG server (<code>node server.cjs</code>) to sign in with your <code>@dau.ac.in</code> university email.</p></article>`;
   }
@@ -83,12 +103,22 @@ function renderUniversitySignInCard(session) {
     </article>`;
   }
 
+  const domain = authConfig?.emailDomain || "dau.ac.in";
+  const ssoNext = safeNextHash(next) ? next : "#/workspace";
+  const ssoAction = authConfig?.ssoConfigured
+    ? `<div class="campus-actions" style="margin-bottom:14px">${action("Sign in with University SSO", `/api/auth/sso/login?next=${encodeURIComponent(ssoNext)}`, true)}</div>`
+    : "";
+  const setupHint = authConfig && !authConfig.otpConfigured && !authConfig.ssoConfigured
+    ? `<p class="campus-feedback" role="status">Server notice: Configure <code>RESEND_API_KEY</code>, <code>EMAIL_WEBHOOK_URL</code>, or <code>OIDC_*</code> to enable live sign-in, or use Publishing / Preview mode below.</p>`
+    : "";
+
   return `<article class="campus-card" id="universityAuthCard">
     <p class="campus-meta">University service</p>
     <h2>University sign-in</h2>
-    <p>Sign in with your <code>@dau.ac.in</code> email. New accounts receive Student access; conveners and admins are provisioned separately.</p>
+    <p>Sign in with your <code>@${esc(domain)}</code> email. New accounts receive Student access; conveners and admins are provisioned separately.</p>
+    ${ssoAction}${setupHint}
     <form class="campus-form" id="otpRequestForm">
-      <label class="wide">Institutional email<input name="email" type="email" maxlength="160" autocomplete="email" placeholder="student@dau.ac.in" required></label>
+      <label class="wide">Institutional email<input name="email" type="email" maxlength="160" autocomplete="email" placeholder="student@${esc(domain)}" required></label>
       <label>Full name <small>Optional</small><input name="displayName" type="text" maxlength="120" autocomplete="name"></label>
       <label>Roll number <small>Optional</small><input name="rollNumber" type="text" maxlength="40"></label>
       <div class="wide">${feedback()}${submitButton("Send verification code")}</div>
@@ -176,10 +206,10 @@ function bindUniversityAuthHandlers(next) {
   }
 }
 
-function renderLoginPage(params, session) {
+function renderLoginPage(params, session, authConfig = authConfigCache ?? null) {
   const next = params.get("next");
   campusPage("Workspace access", "SBG portal", publicationSnapshot ? "Sign in with your university email, open publishing, or explore the portal with sample data." : "Choose a role to explore the redesigned workspace with sample data.", `<div class="campus-grid">
-    ${renderUniversitySignInCard(session)}
+    ${renderUniversitySignInCard(session, authConfig, next)}
     ${publicationEntry()}
     <article class="campus-card"><p class="campus-meta">Organisers</p><h2>Club preview</h2><p>Register events, request venues, manage members and file reports.</p><button type="button" class="campus-button primary" data-preview-role="club">Open club preview <span aria-hidden="true">→</span></button></article>
     <article class="campus-card"><p class="campus-meta">Administration</p><h2>Admin preview</h2><p>Review requests, manage spaces and track reporting across campus.</p><button type="button" class="campus-button primary" data-preview-role="admin">Open admin preview <span aria-hidden="true">→</span></button></article>
@@ -204,10 +234,10 @@ function signInPreview(params) {
       ${action("Go to university sign-in", "#/login", true)}</div>`, action("Back to login", "#/login"));
   }
   const routeHash = location.hash;
-  renderLoginPage(params, authSessionCache ?? null);
-  if (isServerAvailable() && authSessionCache === undefined) {
-    void loadAuthSession(true).then(session => {
-      if (location.hash === routeHash && session) renderLoginPage(params, session);
+  renderLoginPage(params, authSessionCache ?? null, authConfigCache ?? null);
+  if (isServerAvailable() && (authSessionCache === undefined || authConfigCache === undefined)) {
+    void Promise.all([loadAuthSession(authSessionCache === undefined), loadAuthConfig()]).then(([session, authConfig]) => {
+      if (location.hash === routeHash && (session || authConfig)) renderLoginPage(params, session, authConfig);
     });
   }
 }
