@@ -28,6 +28,15 @@ if (!process.env.ALLOWED_HOSTS) {
 }
 
 const emailDomain = (process.env.INSTITUTION_EMAIL_DOMAIN || 'dau.ac.in').toLowerCase().replace(/^@/, '');
+const bootstrapAdminEmails = (process.env.BOOTSTRAP_ADMIN_EMAILS || '')
+  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const bootstrapGroupRoles = (process.env.BOOTSTRAP_GROUP_ROLES || '')
+  .split(',').map(s => s.trim()).filter(Boolean)
+  .map(entry => {
+    const [groupId = '', email = '', role = 'convener'] = entry.split(':').map(p => p.trim());
+    return { groupId, email: email.toLowerCase(), role };
+  });
+const bootstrapAdminCode = (process.env.BOOTSTRAP_ADMIN_CODE || '').trim();
 
 const oidc = {
   clientId: process.env.OIDC_CLIENT_ID || '',
@@ -53,6 +62,9 @@ module.exports = {
   trustProxy: process.env.TRUST_PROXY === '1',
   institutionName: process.env.INSTITUTION_NAME || 'Dhirubhai Ambani University',
   emailDomain,
+  bootstrapAdminEmails,
+  bootstrapGroupRoles,
+  bootstrapAdminCode,
   otpTtlSeconds: Number(process.env.OTP_TTL_SECONDS || 600),
   otpDelivery: process.env.OTP_DELIVERY || (process.env.RESEND_API_KEY ? 'resend' : process.env.EMAIL_WEBHOOK_URL ? 'webhook' : 'none'),
   resendApiKey: process.env.RESEND_API_KEY || '',

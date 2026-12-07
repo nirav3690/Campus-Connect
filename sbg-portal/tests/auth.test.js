@@ -141,4 +141,31 @@ describe('Institutional Auth, OTP & RBAC', () => {
     assert.equal(doctor.counts.groups, 30);
     assert.equal(doctor.otpConfigured, true);
   });
+
+  test('supports startup BOOTSTRAP_* provisioning for shell-less hosts without promoting random sign-ins', async () => {
+    const bootCtx = await startTestServer(18209, {
+      BOOTSTRAP_ADMIN_EMAILS: 'boot.admin@dau.ac.in',
+      BOOTSTRAP_GROUP_ROLES: 'music-club:boot.lead@dau.ac.in:convener',
+      BOOTSTRAP_ADMIN_CODE: 'boot-admin-secret-123'
+    });
+    try {
+      const admin = await bootCtx.signInOtp('boot.admin@dau.ac.in');
+      assert.equal(admin.user.role, 'admin');
+
+      const lead = await bootCtx.signInOtp('boot.lead@dau.ac.in');
+      assert.equal(lead.user.role, 'club');
+      assert.deepEqual(lead.user.managedGroups, ['music-club']);
+
+      const regular = await bootCtx.signInOtp('normal.student@dau.ac.in');
+      assert.equal(regular.user.role, 'student');
+
+      const codeSignIn = await bootCtx.api('/api/publishing/sign-in', {
+        method: 'POST',
+        body: { account: 'admin', code: 'boot-admin-secret-123' }
+      });
+      assert.equal(codeSignIn.status, 200);
+    } finally {
+      await bootCtx.close();
+    }
+  });
 });

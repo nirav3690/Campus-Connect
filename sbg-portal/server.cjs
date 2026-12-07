@@ -2,7 +2,7 @@ const { createServer } = require('node:http');
 const config = require('./server/config');
 const { campusGroups } = require('./data/directory.js');
 const { db, cleanupExpired, closeDb } = require('./server/db');
-const { accountCommand, assignGlobalRole, assignGroupRole } = require('./server/auth');
+const { accountCommand, assignGlobalRole, assignGroupRole, applyBootstrapEnv } = require('./server/auth');
 const { closeSseListeners } = require('./server/sse');
 const { RequestError, sendJSON, resolveOrigin, serveStaticFile } = require('./server/http');
 const { handlePublicRoutes } = require('./server/routes/public');
@@ -82,6 +82,7 @@ if (command === 'account') {
   throw new Error('Use “node server.cjs”, “node server.cjs groups”, “node server.cjs account”, “node server.cjs user-role”, “node server.cjs group-role”, or “node server.cjs doctor”.');
 } else {
   cleanupExpired();
+  applyBootstrapEnv();
   const cleanupTimer = setInterval(() => cleanupExpired(), 60 * 60 * 1000);
   cleanupTimer.unref?.();
 

@@ -24,19 +24,24 @@ Because `sbg-portal` enforces `@dau.ac.in` addresses (`INSTITUTION_EMAIL_DOMAIN=
   - Set `OTP_DELIVERY=resend`, `RESEND_API_KEY=...`, and `EMAIL_FROM=...` (requires a verified sender domain in Resend), **or**
   - Set `OTP_DELIVERY=webhook`, `EMAIL_WEBHOOK_URL=https://...`, and optional `EMAIL_WEBHOOK_SECRET=...`.
 
-*(Access-code publishing accounts created via `node server.cjs account ...` remain available as an emergency/local fallback.)*
-
 ---
 
-## 2. Deploy to Render (Blueprint)
+## 2. Deploy to Render (Free Blueprint)
 
-A root [`render.yaml`](../render.yaml) is included at the repository root (`rootDir: sbg-portal`).
+A root [`render.yaml`](../render.yaml) is included at the repository root (`rootDir: sbg-portal`, `plan: free`).
 
 1. In Render, choose **New → Blueprint** and select `nirav3690/Campus-Connect`.
-2. Render attaches the persistent disk mounted at `/data` (required so `publishing.sqlite` survives redeploys/restarts; note Render disks require a paid `starter` instance).
-3. Render automatically injects `RENDER_EXTERNAL_URL` and `RENDER_EXTERNAL_HOSTNAME`, which `server/config.js` auto-detects for `PUBLIC_ORIGIN` and `ALLOWED_HOSTS`.
-4. Add your chosen auth secrets (`OIDC_*` or `RESEND_API_KEY` + `EMAIL_FROM`).
-5. Check `GET https://<your-service>.onrender.com/api/health` and run `node server.cjs doctor` in the Render Shell.
+2. Render automatically injects `RENDER_EXTERNAL_URL` and `RENDER_EXTERNAL_HOSTNAME`, which `server/config.js` auto-detects for `PUBLIC_ORIGIN` and `ALLOWED_HOSTS`.
+3. Add environment variables in Render Dashboard → **Environment**:
+   - Sign-in config: `OIDC_*` (Option A) **or** `OTP_DELIVERY` + `RESEND_API_KEY` / `EMAIL_WEBHOOK_URL` (Option B).
+   - **Startup provisioning (since Render Free has no Shell tab):**
+     - `BOOTSTRAP_ADMIN_EMAILS=<your-admin>@dau.ac.in`
+     - `BOOTSTRAP_GROUP_ROLES=music-club:<convenor>@dau.ac.in:convener`
+     - *(Optional publishing fallback)* `BOOTSTRAP_ADMIN_CODE=<strong-passphrase>` so `admin` can also sign in at `#/publishing`.
+4. Check `GET https://<your-service>.onrender.com/api/health`.
+
+> [!NOTE]
+> Render Free instances spin down after 15 minutes of inactivity and use an ephemeral filesystem (SQLite resets on restart/redeploy, and `BOOTSTRAP_*` re-provisions your initial roles on wake-up). If you need permanent persistence across restarts, upgrade Render to Starter + attach a `/data` persistent disk, or deploy via Docker on a persistent host.
 
 ---
 
@@ -59,24 +64,14 @@ A root [`render.yaml`](../render.yaml) is included at the repository root (`root
      -e RESEND_API_KEY=re_xxxxxxxxx `
      campus-connect-sbg
    ```
-   *(Note: If your host mounts `/data` owned by `root`, ensure UID `1000` (`node`) can write to it, e.g., `chown -R 1000:1000 /path/to/data` or `RAILWAY_RUN_UID=0`.)*
+   *(Note: If your host mounts `/data` owned by `root`, ensure UID `1000` (`node`) can write to it, e.g., `chown -R 1000:1000 /path/to/data`.)*
 
 ---
 
-## 4. Post-Deploy Provisioning & Smoke Checklist
+## 4. Provisioning & Smoke Checklist
 
-1. **Run readiness check inside the deployed container/shell:**
-   ```powershell
-   node server.cjs doctor
-   ```
-2. **Grant initial Platform Admin and Club Conveners:**
-   ```powershell
-   node server.cjs user-role your-admin@dau.ac.in admin
-   node server.cjs group-role music-club convenor@dau.ac.in convener
-   node server.cjs group-role music-club deputy@dau.ac.in deputy_convener
-   ```
-   *(Admins can also assign roles via `PUT /api/auth/roles` once signed in.)*
-3. **Verify across 3 accounts on the live URL:**
-   - **Student account:** Sign in (`@dau.ac.in`), confirm `role: "student"`, verify `PUBLIC` notices load and `MEMBERS_ONLY` notices are hidden until added to the club’s roster.
-   - **Club organiser (`convener` / `deputy`):** Add the student to `/#/members`, verify `MEMBERS_ONLY` notice becomes visible immediately for the student, then mark `Resigned` and verify immediate revocation.
-   - **Admin account:** Test event approval, booking review, report exemption, archive toggle, and restart persistence.
+- **Hosts with shell access:** run `node server.cjs doctor`, `node server.cjs user-role <email>@dau.ac.in admin`, and `node server.cjs group-role <group-id> <email>@dau.ac.in convener`.
+- **Verify across 3 accounts on the live URL:**
+  - **Student account:** Sign in (`@dau.ac.in`), confirm `role: "student"`, verify `PUBLIC` notices load and `MEMBERS_ONLY` notices stay hidden until added to a club’s roster.
+  - **Club organiser (`convener` / `deputy`):** Add the student to `/#/members`, verify `MEMBERS_ONLY` notice appears immediately for the student, then mark `Resigned` and verify immediate revocation.
+  - **Admin account:** Test event approval, booking review, report exemption, and archive toggle.

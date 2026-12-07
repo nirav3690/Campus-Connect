@@ -402,6 +402,24 @@ function signOut(req, res, origin) {
   sendJSON(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookies(origin) });
 }
 
+function applyBootstrapEnv() {
+  for (const email of config.bootstrapAdminEmails) {
+    assignGlobalRole(email, 'admin');
+  }
+  for (const { groupId, email, role } of config.bootstrapGroupRoles) {
+    assignGroupRole(groupId, email, role, 'bootstrap');
+  }
+  if (config.bootstrapAdminCode) {
+    if (config.bootstrapAdminCode.length < 8) {
+      throw new Error('BOOTSTRAP_ADMIN_CODE must be at least 8 characters.');
+    }
+    transaction(() => {
+      db.prepare(`INSERT INTO accounts (id, role, group_id, code_hash) VALUES ('admin', 'admin', NULL, ?)
+        ON CONFLICT(id) DO UPDATE SET code_hash = excluded.code_hash`).run(hash(config.bootstrapAdminCode));
+    });
+  }
+}
+
 module.exports = {
   hash,
   now,
@@ -425,5 +443,6 @@ module.exports = {
   verifyEmailOtp,
   accountCommand,
   signInWithCode,
-  signOut
+  signOut,
+  applyBootstrapEnv
 };
