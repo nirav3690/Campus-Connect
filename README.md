@@ -1,52 +1,45 @@
-# Campus-Connect: Centralized College Club Notification Platform
-> **Design & Technology (D&T) Lab Project**
+# Campus-Connect: Centralized Campus Notification & Club Operations Portal
 
-A centralized, multi-tenant notification distribution platform connecting college clubs with students through structured public and member-specific announcements.
+> **Course:** IT643 — Design & Technology (D&T) Lab Project  
+> **Live URL:** <https://campus-connect-sbg.onrender.com>  
+> **Repository:** <https://github.com/nirav3690/Campus-Connect>
 
----
-
-## 📑 Project Documents
-
-- 📘 [**Problem Statement (`PROBLEM_STATEMENT.md`)**](./PROBLEM_STATEMENT.md): Detailed 100+ word statement covering Target Audience, Pain Points, Solution in Mind, and Nature of Output.
-- 📙 [**Ubiquitous Language (`UBIQUITOUS_LANGUAGE.md`)**](./UBIQUITOUS_LANGUAGE.md): Domain-Driven Design (DDD) domain language specification, entities, invariants, roles, and anti-patterns.
+A centralized, multi-tenant campus portal built on Node.js 24 (`node:http` + `node:sqlite`) that unifies DAU club announcements (`PUBLIC` and roster-gated `MEMBERS_ONLY` feeds), event publishing, venue bookings, shared club rosters, and post-event reporting in one dashboard.
 
 ---
 
-## 🎯 Quick Summary
+## Live Deployment
 
-| Dimension | Specification |
-| :--- | :--- |
-| **Project Name** | **Campus-Connect** |
-| **Repository** | [github.com/nirav3690/Campus-Connect](https://github.com/nirav3690/Campus-Connect) |
-| **Domain** | Campus Communications & Multi-Tenant Notification Distribution |
-| **Target Audience** | College Students, Club Conveners & Deputy Conveners, Club Members |
-| **Core Architecture** | Multi-tenant single dashboard template, dynamic tenant hydration |
-| **Notification Types** | **Public** (Campus-wide) & **Members-Only** (Admin-controlled roster) |
-| **Content Philosophy** | Broadcast notification aggregator with link-outs to existing websites/socials (not a CMS rebuild) |
-| **Roster Control** | Admin-governed enrollment via official college email addresses |
+- **App:** <https://campus-connect-sbg.onrender.com>
+- **Health Check:** <https://campus-connect-sbg.onrender.com/api/health>
+- **Deploy Config:** [`render.yaml`](./render.yaml) & [`sbg-portal/DEPLOYMENT.md`](./sbg-portal/DEPLOYMENT.md)
 
 ---
 
-## 🚀 Git Setup & Submission Guide
+## Run Locally (4 Commands)
 
-To push this repository to your GitHub repository (**deadline: 30 Oct 2026, 11:59 PM**):
+Requires **Node.js 24+** (uses built-in `node:sqlite`, zero external runtime dependencies):
 
-```bash
-# 1. Stage all project documentation files
-git add .
-
-# 2. Commit changes
-git commit -m "docs: add Problem Statement and Ubiquitous Language specifications"
-
-# 3. Push to GitHub
-git push -u origin main
+```powershell
+cd sbg-portal
+npm test
+node server.cjs doctor
+node server.cjs
 ```
 
-### Direct Submission Link for Google Form
-Once pushed, the exact link to submit in your project Google Form is:
-👉 `https://github.com/nirav3690/Campus-Connect/blob/main/UBIQUITOUS_LANGUAGE.md`
+- Opens the portal at `http://127.0.0.1:8137/` with SQLite stored in `.sbg-local/publishing.sqlite`.
+- Optional local provisioning: run `node server.cjs user-role <email>@dau.ac.in admin` or configure `RESEND_API_KEY` / `BOOTSTRAP_*` in [`sbg-portal/.env.example`](./sbg-portal/.env.example).
+- For offline sample preview without a server, open [`sbg-portal/index.html`](./sbg-portal/index.html) directly in a browser.
 
+---
 
-## SBG portal prototype
+## Course & Project Documentation
 
-The [SBG portal](./sbg-portal/README.md) includes the campus frontend, event calendar, club directory, and a local publishing workspace. See the portal README for setup and run instructions.
+| Document | Purpose |
+| :--- | :--- |
+| [**`UBIQUITOUS_LANGUAGE.md`**](./UBIQUITOUS_LANGUAGE.md) | Canonical domain glossary, `Named in code at` references, invariants, and resolved ambiguities |
+| [**`DESIGN.md`**](./DESIGN.md) | Five enforced rules, three architecture/design decisions, boundary definition, and AI disclosure |
+| [**`TESTING.md`**](./TESTING.md) | Rule-to-test matrix (`file:line`), rule coverage count, and weak-test critique |
+| [**`PROBLEM_STATEMENT.md`**](./PROBLEM_STATEMENT.md) | Target audience, campus communication pain points, and scope |
+| [**`sbg-portal/README.md`**](./sbg-portal/README.md) | Detailed SBG portal setup, CLI commands, and preview workflows |
+| [**`sbg-portal/API_CONTRACT.md`**](./sbg-portal/API_CONTRACT.md) | Complete SQLite schema, REST/SSE endpoints, and module boundaries |

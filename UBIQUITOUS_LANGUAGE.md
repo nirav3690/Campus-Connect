@@ -1,100 +1,93 @@
-# Campus-Connect — Ubiquitous Language
+# Campus-Connect — Ubiquitous Language (`UBIQUITOUS_LANGUAGE.md`)
 
-> **Project:** Campus-Connect — Centralized College Club Notification Platform  
-> **Repository:** https://github.com/nirav3690/Campus-Connect  
-> **Course / Context:** Design & Technology (D&T) Project  
-> **Domain:** Campus Communication, Multi-Tenant Notification Distribution, Club Lifecycle Management  
-> **Target Delivery Date:** 30 Oct 2026, 11:59 PM  
+> **Course:** IT643 — Design & Technology (D&T)  
+> **Project:** Campus-Connect — Centralized DAU Club Notification & Governance Platform (`sbg-portal/`)  
+> **Repository:** <https://github.com/nirav3690/Campus-Connect>  
+> **Domain:** Institutional Identity, Multi-Tenant Notification Feeds, Roster Access Control, Venue & Report Governance
 
 ---
 
 ## 1. Domain Vision & Purpose
 
-Colleges host dozens of diverse student clubs (technical, cultural, sports, societal, and special-interest). Currently, announcements are scattered haphazardly across unstandardized social media handles, cluttered email inboxes, and informal messaging groups.
-
-This platform provides a **lightweight, centralized notification broadcast system** rather than a content-hosting or social media platform. Existing club websites and social platforms remain external destinations. The platform acts as a single, multi-tenant broadcast hub where notifications are partitioned into **Public** (open to the entire campus) and **Members-Only** (restricted to verified club rosters managed by authorized club conveners).
+Dhirubhai Ambani University (DAU) hosts 30 recognized student clubs and committees (`groups` seeded in [`sbg-portal/server/db.js:98-102`](./sbg-portal/server/db.js#L98-L102)). Rather than replacing club portfolios or social channels, Campus-Connect acts as a **lightweight, centralized broadcast and governance hub**: announcements link out to external club destinations and are partitioned strictly into **Public** feeds (`CENTRALIZED FEED`) and **Members-Only** feeds (`MEMBER FEED`) controlled by each club's official roster, unified alongside venue bookings and post-event reporting in one **Multi-Tenant Dashboard Template**.
 
 ---
 
-## 2. Core Glossary & Terminology
+## 2. Core Terminology (`Term`, `Definition`, `Aliases to avoid`, `Named in code at`)
 
-### 2.1 User Roles & Personas
+### 2.1 Roles & Identities
 
-| Term | Domain Definition | Business Rules & Permissions | What it is NOT |
+| Term | Definition | Aliases to avoid | Named in code at |
 | :--- | :--- | :--- | :--- |
-| **Student** | Any authenticated member of the college community possessing a valid institutional email domain (`@college.edu`). | Can view the entire centralized Public Feed, bookmark notifications, search/filter by club and tag, and view personalized Members-Only Feeds for clubs they are enrolled in. | Not an unauthenticated guest; not automatically a member of any club. |
-| **Club Member** | A Student whose institutional email has been explicitly added to an active Club's membership roster by an authorized Club Convener or Deputy Convener. | Inherits all Student permissions plus access to view internal Members-Only notifications for that specific club. | Not a self-subscribed follower; membership cannot be claimed without admin authorization. |
-| **Club Convener (Admin)** | The primary student or faculty lead officially designated in charge of a recognized club. | Holds full administrative control over the club’s tenant profile, social media link-outs, member roster additions/deletions, and publication/archival of public and members-only notifications. | Not a global system administrator; authority is strictly isolated to their specific Club tenant. |
-| **Deputy Convener** | Co-lead or vice-lead authorized by the Convener to assist in club administrative duties. | Holds delegated administrative rights to compose notifications and manage members within their club. | Not superior to Convener; cannot reassign ownership or decommission the club. |
-| **Platform Administrator** | Institutional system administrator (e.g., student affairs / IT deanery). | Provisions new Club Tenants, handles convener assignment, enforces platform compliance, and audits system health. | Does not curate or approve daily notifications. |
+| **Student** | Any authenticated campus community member verified via `@dau.ac.in` (`INSTITUTION_EMAIL_DOMAIN`). Can browse `Centralized Feed`, join rosters when added by a lead, and inspect redaction-safe venue schedules. | Guest, subscriber, random user | [`sbg-portal/server/schema.sql:35-42`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L35-L42) (`users`, default `global_role = 'student'`); [`sbg-portal/server/auth.js:18-31, 174-181`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L18-L31) |
+| **Club Member** | A `Student` currently marked `Active` on a specific club's `Member Roster`. Unlocks `MEMBERS_ONLY` notifications for that club immediately; membership cannot be self-claimed. | Follower, subscriber, fan, circle member | [`sbg-portal/server/schema.sql:82-99`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L82-L99) (`members`, `status = 'Active'`); [`sbg-portal/server/auth.js:69-71`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L69-L71) (`memberGroups`) |
+| **Club Convener** | Primary designated lead for one or more clubs, holding full club-scoped authority over rosters, notices, venue requests, profiles, and reports. | Club Admin, Site Owner | [`sbg-portal/server/schema.sql:45-52`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L45-L52) (`group_roles`, `role = 'convener'`); [`sbg-portal/server/auth.js:123-135`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L123-L135) (`managedGroups`, primary role `'club'`) |
+| **Deputy Convener** | Co-lead delegated by governance assignment to publish notices, manage rosters, submit venue requests, and file reports for their assigned club(s). | Co-Admin, Moderator | [`sbg-portal/server/schema.sql:48`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L48) (`role = 'deputy_convener'`); [`sbg-portal/server/auth.js:222`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L222) |
+| **Platform Administrator** | Institutional overseer (`global_role = 'admin'` or bootstrap `admin` account) managing venues, booking approvals/rejections, report exemptions, archives, global role assignments, and portal links across all clubs. | Superuser, Root, SBG Moderator | [`sbg-portal/server/schema.sql:39`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L39) (`global_role = 'admin'`); [`sbg-portal/server/auth.js:144-148`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L144-L148) (`requireAdmin`) |
+| **Access-Code Account** | Local/fallback credential account (`id = 'admin'` or `<group-id>`) issuing `sbg_publishing` sessions alongside institutional OTP logins. | Service token, dev bypass | [`sbg-portal/server/schema.sql:55-60`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L55-L60) (`accounts`); [`sbg-portal/server/auth.js:98-113, 373-397`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/auth.js#L98-L113) (`authType = 'access_code'`) |
 
----
+### 2.2 Domain Entities & Operational Aggregates
 
-### 2.2 Domain Entities & Aggregates
-
-| Term | Domain Definition | Invariants & Attributes |
-| :--- | :--- | :--- |
-| **Club (Tenant)** | An autonomous, college-recognized student organization operating as an isolated tenant within the shared application. | **Attributes:** `clubId`, `name`, `category` (Technical, Cultural, Sports, Special-Interest), `description`, `logoUrl`, `externalLinks` (website, Instagram, LinkedIn, Discord), `convenerEmail`, `isActive`.<br>**Invariant:** Must be uniquely identifiable. Multi-tenant isolation ensures data belonging to Club A cannot be modified by Club B. |
-| **Notification** | A concise, structured broadcast message published by a club to convey actionable announcements, deadlines, drives, or tasks. | **Attributes:** `notificationId`, `clubId`, `title`, `summary`, `bodyMarkdown`, `audienceScope` (`PUBLIC` \| `MEMBERS_ONLY`), `categoryTag`, `externalLinkUrl`, `publishedAt`, `expiresAt`, `authorEmail`.<br>**Invariant:** Must belong to exactly one Club. Cannot be altered into a discussion thread. |
-| **Audience Scope** | The security and visibility classification determining who can read a given notification. | Permitted values: `PUBLIC` (campus-wide) or `MEMBERS_ONLY` (restricted to the club roster). |
-| **Public Notification** | An announcement intended for campus-wide dissemination (e.g., recruitment drives, hackathons, open workshops, cultural fest auditions). | Visible to all logged-in Students on the global campus feed. |
-| **Members-Only Notification** | An internal operational directive (e.g., rehearsal schedules, core team meetings, internal task requests, inventory/logistics forms). | Strictly restricted: Queryable and readable only by Students currently on that Club’s Member Roster. |
-| **Member Roster** | The authoritative list of college email addresses representing confirmed students belonging to a club. | **Attributes:** `rosterId`, `clubId`, `studentEmail`, `addedAt`, `addedBy`.<br>**Invariant:** Maintained solely by Convener/Deputy Convener via direct email insertion or CSV batch roster import. |
-| **Category Tag** | A taxonomy label attached to a notification to aid filtering (e.g., `Recruitment`, `Workshop`, `Meeting`, `Competition`, `General Update`). | Standardized domain tags defined by platform to prevent noise and ensure consistent multi-club indexing. |
-| **External Destination (Link-Out)** | A reference URL directing users to the club's external asset (e.g., external application form, club portfolio, GitHub repo, Discord server). | Preserves the rule that the platform is a notification distributor, not a full CMS or social network. |
-
----
-
-### 2.3 Presentation & Architectural Terms
-
-| Term | Domain Definition | Functional Scope |
-| :--- | :--- | :--- |
-| **Centralized Feed** | The primary campus-wide aggregation view displaying all chronological `PUBLIC` notifications across all active clubs. | Allows real-time search, club-category filtering, date ranges, and direct link-outs for any student. |
-| **Personalized Layer (Member Feed)** | An authenticated student's personalized feed overlaying their joined clubs' `MEMBERS_ONLY` notifications alongside relevant public notices. | Computes dynamically: `Filter(Notifications where audienceScope == PUBLIC OR (audienceScope == MEMBERS_ONLY AND studentEmail IN Club.Roster))`. |
-| **Multi-Tenant Dashboard Template** | A single, shared, reusable administrative UI/dashboard architecture shared across all clubs. | When a convener logs in, the platform contextually injects that club's specific profile, roster, and notification telemetry into the unified interface without generating separate codebases or custom deployments per club. |
-
----
-
-## 3. Domain Events & Operations
-
-| Domain Event / Action | Trigger | Preconditions | Postconditions & Effects |
+| Term | Definition | Aliases to avoid | Named in code at |
 | :--- | :--- | :--- | :--- |
-| `PublishPublicNotification` | Convener / Deputy Convener submits a new announcement with `AudienceScope = PUBLIC`. | Convener is authenticated; Club is active; title and summary are non-empty. | Notification is committed to the datastore; immediately appears in the Global Centralized Feed of all students. |
-| `PublishMembersOnlyNotification` | Convener / Deputy Convener publishes internal communication with `AudienceScope = MEMBERS_ONLY`. | Convener is authenticated; targeting valid club tenant. | Notification is visible strictly to authenticated students whose emails exist in the club's Roster. Blocked from public index. |
-| `EnrollMember` | Convener adds a student's institutional email to the Club Member Roster. | Email format is valid (`@college.edu`); adder has Convener role for this tenant. | Student is granted access to future and active `MEMBERS_ONLY` notifications for this club. |
-| `RevokeMember` | Convener removes a student from the Roster. | Target email exists in roster. | Student loses immediate visibility of `MEMBERS_ONLY` notifications for this club. |
-| `SwitchTenantContext` | Convener logs in or switches dashboard context (for individuals heading multiple clubs). | User email matches assigned convener list. | Shared dashboard template hydrates with that specific club's dataset (analytics, roster, drafts, active notices). |
-| `ExpireNotification` | Scheduled time passes `expiresAt` or Convener manually archives. | Notification exists and is currently active. | Notification is removed from active feeds and moved to archive state. |
+| **Club (Tenant)** | Autonomous campus club or student committee operating as an isolated ownership tenant within the single application. | Sub-site, department, workspace | [`sbg-portal/server/schema.sql:12-18`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L12-L18) (`groups` table); `group_id` / `groupId` in [`server/workflows.js:8-13`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/workflows.js#L8-L13) |
+| **Notification** | Concise, structured announcement scoped to one club with expiry and optional **External Destination (Link-Out)**. | Blog post, article, thread, chat message | [`sbg-portal/server/schema.sql:102-119`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L102-L119) (`notifications`); [`server/routes/notifications.js:49-90`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/notifications.js#L49-L90) |
+| **Audience Scope** | Visibility partition on a `Notification`: `PUBLIC` (campus-wide) or `MEMBERS_ONLY` (restricted to owning club's active `Member Roster`). | Privacy level, channel type | [`sbg-portal/server/config.js:85`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/config.js#L85) (`notificationScopes`); [`server/schema.sql:108`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L108) (`audience_scope`) |
+| **Member Roster** | Convener-managed list of `@dau.ac.in` addresses (`Active` or `Resigned`) controlling `MEMBERS_ONLY` access per club. | User group, circle, mailing list, subscribers | [`sbg-portal/server/schema.sql:82-99`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L82-L99) (`members`); [`server/routes/members.js:91-365`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/members.js#L91-L365) |
+| **Category Tag** | Standardized notification taxonomy (`Recruitment`, `Workshop`, `Meeting`, `Competition`, `General Update`). | Hashtag, free-form label | [`sbg-portal/server/config.js:86`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/config.js#L86) (`notificationTags`); [`server/schema.sql:109`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L109) (`category_tag`) |
+| **External Destination (Link-Out)** | HTTP/HTTPS link routing users out to registration forms, portfolios, reports, or photo drives rather than rebuilding CMS hosting inside Campus-Connect. | Attachment blob, CMS article | [`sbg-portal/server/routes/notifications.js:77`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/notifications.js#L77) (`external_link_url`); [`server/http.js:68-81`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/http.js#L68-L81) (`linkField`) |
+| **Public Event** | Calendar/programme event submitted by a club and published onto `/api/publication` (and archived after completion). | Feed notice, calendar note | [`sbg-portal/server/schema.sql:21-32`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L21-L32) (`events`); [`server/routes/publishing.js:65-100`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/publishing.js#L65-L100) |
+| **Venue** | Bookable physical campus facility with capacity and `Manual` or `Automatic` approval policy. | Room, campus space, hall | [`sbg-portal/server/schema.sql:122-132`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L122-L132) (`venues`); [`server/routes/bookings.js:18-40`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/bookings.js#L18-L40) |
+| **Venue Booking** | Time-bounded facility reservation (`daily` or `continuous`) validated against capacity, lead window, and approved slot collisions. | Room hold, calendar block | [`sbg-portal/server/schema.sql:135-164`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L135-L164) (`bookings`, `booking_venues`); [`server/routes/bookings.js:78-175`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/bookings.js#L78-L175) |
+| **Event Report & Exemption** | Post-event documentation (`attendance`, `level`, summary, `document_url`, `photos_url`) or an admin-granted waiver for a completed `Public Event`. | Feedback form, audit log | [`sbg-portal/server/schema.sql:167-190`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/schema.sql#L167-L190) (`reports`, `report_exemptions`); [`server/routes/reports.js:33-60`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/reports.js#L33-L60) |
+
+### 2.3 Feed & UI Architecture Terms
+
+| Term | Definition | Aliases to avoid | Named in code at |
+| :--- | :--- | :--- | :--- |
+| **Centralized Feed** | Campus-wide authenticated notification view aggregating active `PUBLIC` notices across active clubs with search/tag/date/expiry filters. | Broadcast email, global chat | [`sbg-portal/server/routes/notifications.js:9-38`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/notifications.js#L9-L38); [`frontend/notifications.js:5-60`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/frontend/notifications.js#L5-L60) |
+| **Personalized Layer (Member Feed)** | Authenticated view surfacing `MEMBERS_ONLY` notices strictly for clubs where the user is `Active` in `members`, manages the club, or is an admin. | Private DM, follower inbox | [`sbg-portal/server/routes/notifications.js:13-16`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/notifications.js#L13-L16); [`frontend/notifications.js:8-9, 28`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/frontend/notifications.js#L8-L9) |
+| **Multi-Tenant Dashboard Template** | Single shared UI component shell hydrating dynamically per authenticated account's `role` and `managedGroups`. | Separate club sites, sub-portals | [`sbg-portal/frontend/shared.js:6-40, 89-106`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/frontend/shared.js#L89-L106) (`sharedDashboard`, `routeShared`) |
 
 ---
 
-## 4. Domain Invariants & Business Rules
+## 3. Flagged Ambiguities (and Which Term Wins)
 
-1. **Email Domain Guardrail:** Only institutional emails (e.g., `*.college.edu`) are permitted for authentication, roster enrollment, and notification subscriptions.
-2. **Strict Roster Boundary:** A student cannot self-subscribe or request membership through self-service clicks; physical club admission procedures are mirrored by requiring manual Convener addition via college email.
-3. **No Content Replication (Link-Out Principle):** The platform strictly avoids duplicating rich content, social photo galleries, or blog engines. It broadcasts metadata (Title, Date, Venue, Summary, Tag, Link-Out) and routes students to the club's existing web presence.
-4. **Single-Template Tenancy:** All club portals run against the same UI component tree; tenant segregation is managed via `clubId` row-level/tenant-level query scoping, avoiding per-club site fragmentation.
-5. **Feed Dual-Stream Guarantee:** Unauthenticated or non-member users cannot decrypt or retrieve payload data of `MEMBERS_ONLY` notifications under any API endpoint.
+Every overloading or synonym split discovered between project prose and the `sbg-portal/` codebase is declared explicitly below:
+
+1. **`Admin` vs. `Platform Administrator` vs. `Club Convener (Admin)`**
+   - **Ambiguity:** Early domain prose wrote `Club Convener (Admin)`, whereas the codebase strictly separates `global_role = 'admin'` (`requireAdmin`) from club leads (`role = 'club'` derived from `group_roles`).
+   - **Which Term Wins:** **`Platform Administrator`** (`role: 'admin'`) owns campus-wide admin routes (`/api/auth/roles`, `/api/venues`, booking reviews, report exemptions, archives, settings). **`Club Convener`** and **`Deputy Convener`** (`role: 'club'`) own only their assigned club tenants — never call a club convener "Admin".
+
+2. **`Club` vs. `Group` vs. `Tenant`**
+   - **Ambiguity:** `groups`, `group_id`, `groupId`, and `managedGroups` appear throughout SQLite tables and API payloads because SBG governs both clubs and committees, while domain specs say **Club (Tenant)**.
+   - **Which Term Wins:** **`Club (Tenant)`** in domain documentation (explicitly spanning both clubs and student committees stored in `groups`), mapped to `groupId` / `groups` in API contracts.
+
+3. **`Role` (RBAC Governance Permission vs. Primary Account Role vs. Roster Designation)**
+   - **Ambiguity:** The identifier `role` denotes three different concepts in code: `users.global_role` (`'student'` | `'admin'`), `group_roles.role` (`'convener'` | `'deputy_convener'`, folded into `/api/auth/me.role === 'club'`), and `members.designation` exposed as JSON `role` (e.g., `"Guitarist"`, `"Coordinator"` at [`server/routes/members.js:175`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/server/routes/members.js#L175)).
+   - **Which Term Wins:** **`Governance Role`** (`admin`, `convener`, `deputy_convener`, `student`) for authorization vs. **`Member Designation`** for non-privileged roster job titles.
+
+4. **`Event` vs. `Notification` & `Audience` vs. `Audience Scope`**
+   - **Ambiguity:** `events` (`audience: 'Open for all' | 'Co-curricular' | 'Club only'`) drives public programme calendars and advance notice windows, while `notifications` (`audience_scope: 'PUBLIC' | 'MEMBERS_ONLY'`) drives campus/member feeds.
+   - **Which Term Wins:** **`Public Event`** for calendar/booking entities and **`Audience`** (`Open for all`, `Co-curricular`, `Closed club` / `Club only`) for event/booking notice windows; **`Notification`** and **`Audience Scope`** (`PUBLIC`, `MEMBERS_ONLY`) exclusively for feed broadcasts.
+
+5. **`Venue` vs. `Space` & `Institutional User` vs. `Access-Code Account`**
+   - **Ambiguity:** UI labels in [`sharedVenues`](file:///d:/sem%203%20lab/D&T/project/sbg-portal/frontend/shared.js#L108-L115) use "Campus spaces" while the API/schema use `venues`; similarly `sessions` authenticates either `users` (`authType: 'institutional'`) or fallback CLI `accounts` (`authType: 'access_code'`).
+   - **Which Term Wins:** **`Venue`** for bookable rooms/grounds; **`Student` / `User`** for institutional email accounts and **`Access-Code Account`** for emergency CLI access codes.
 
 ---
 
-## 5. Ubiquitous Language Anti-Patterns (False Friends & Discouraged Terms)
+## 4. Core Domain Events & Invariants
 
-To avoid ambiguity across developers, designers, and faculty evaluators, the following terms must **NOT** be used:
-
-| Avoid Term | Preferred Ubiquitous Term | Rationale |
+| Domain Event | Code Trigger | Enforced Postcondition |
 | :--- | :--- | :--- |
-| *Blog / Article* | **Notification** | We do not host long-form editorial content; notifications are concise, time-sensitive alerts. |
-| *Follower / Subscriber* | **Club Member** | Membership implies authoritative vetting by the convener, not an informal social media follow. |
-| *Social Network / Community Forum* | **Centralized Notification Platform** | Avoids features like comment sections, friend requests, likes, or messaging channels. |
-| *Separate Websites / Sub-sites* | **Multi-Tenant Dashboard Template** | There is one web application serving multiple club tenants, not dozens of standalone web apps. |
-| *User Group / Circle* | **Member Roster** | Roster directly reflects official club membership tied to student institutional IDs. |
-| *Broadcast Email* | **Public Notification** | Replaces spam emails with an indexed, discoverable, on-demand feed. |
+| `PublishPublicNotification` | `POST /api/notifications` (`audienceScope: 'PUBLIC'`) | Visible to all authenticated users on `/api/notifications`; increments `publication.revision` and emits SSE tick. |
+| `PublishMembersOnlyNotification` | `POST /api/notifications` (`audienceScope: 'MEMBERS_ONLY'`) | Hidden from non-members and excluded from `/api/publication` and SSE payloads; readable only by admin, club leads, or `Active` roster members. |
+| `EnrollMember` / `ImportRoster` | `POST /api/members`, `POST /api/members/import` | Validates `@dau.ac.in`, enforces single-group ownership, and unlocks `MEMBERS_ONLY` feed on `/api/auth/me` immediately. |
+| `RevokeMember` | `PATCH /api/members/:id` (`Resigned`) or `DELETE` | Drops club from `memberGroups` and revokes `MEMBERS_ONLY` query visibility on the next request. |
 
----
-
-## 6. Document Versioning & Sign-Off
-
-- **Version:** 1.0.0
-- **Authors:** Project Team (D&T Lab)
-- **Approved For:** Sprint Planning, Domain Model Class Design, Database Schema Formulation, and API Contract Definitions.
+1. **Email Domain Guardrail:** Institutional sign-in and roster enrollment accept only exact `@dau.ac.in` (`INSTITUTION_EMAIL_DOMAIN`) addresses.
+2. **Strict Roster Boundary (No Self-Subscription):** Students cannot add themselves to any `members` row (`403`).
+3. **Link-Out Principle:** Notifications and reports store external `http`/`https` URLs (`externalLinkUrl`, `documentUrl`, `photosUrl`) rather than binary CMS uploads.
+4. **Multi-Tenant Query Isolation:** All shared routes scope queries and writes by `group_id` / `managedGroups` unless the caller is `Platform Administrator`.
+5. **Feed Dual-Stream Isolation:** Neither `/api/publication` nor SSE `/api/publication/updates` ever transmits `MEMBERS_ONLY` notice bodies or titles.
